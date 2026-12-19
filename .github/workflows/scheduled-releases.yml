@@ -1,0 +1,38 @@
+name: Publish scheduled game updates
+
+on:
+  schedule:
+    - cron: '0 3 22 12 *'
+    - cron: '0 3 19 1 *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Verify access, or retry a release after its scheduled time
+        required: true
+        type: choice
+        options:
+          - verify
+          - december
+          - tournament
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: scheduled-game-releases
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge and publish the scheduled update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          RELEASE: ${{ inputs.release }}
+        run: python3 .github/scripts/scheduled_releases.py
