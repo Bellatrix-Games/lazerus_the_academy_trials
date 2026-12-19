@@ -14,6 +14,7 @@ COMPACT_CREDIT_PAUSE = 0.0
 SAVE_FILE = "lazerus_save.json"
 AUTOSAVE_FILE = "lazerus_autosave.json"
 SPELLBOOK_DROP_CHANCE = 0.01
+MINOR_MANA_POTION_DROP_CHANCE = 0.25
 animation_speed = 1.0
 ACHIEVEMENTS = {
     "first_monster": "First Monster Defeated",
@@ -24,7 +25,16 @@ ACHIEVEMENTS = {
 RARE_SCROLL_DROP_CHANCE = 0.001
 
 
-player = {"name": "", "gems": 0, "inventory": {"potions": 0, "scrolls": []}}
+player = {
+    "name": "",
+    "gems": 0,
+    "inventory": {
+        "potions": 0,
+        "mana_potions": 0,
+        "minor_mana_potions": 0,
+        "scrolls": [],
+    },
+}
 bosses_defeated = 0
 endless_mode = False
 achievements = {key: False for key in ACHIEVEMENTS}
@@ -158,7 +168,13 @@ def animate_resource(label, old_value, new_value, maximum):
     print()
 
 
-def hit_flash(amount, target="enemy"):
+def hit_flash(amount, target="enemy", critical=False):
+    if critical:
+        for frame in ("★ CRITICAL HIT! ★", "✦ CRITICAL HIT! ✦"):
+            print(f"\r{frame}", end="", flush=True)
+            animation_pause(0.06)
+        print()
+        return
     icon = "❌" if target == "player" else "✶"
     for _ in range(2):
         print(f"\r{icon} {amount} damage {icon}", end="", flush=True)
@@ -174,8 +190,8 @@ def spell_cast_effect(spell):
     print()
 
 
-def boss_warning():
-    print("\n⚠️ BOSS APPROACHING", end="", flush=True)
+def boss_warning(message="BOSS APPROACHING"):
+    print(f"\n⚠️ {message}", end="", flush=True)
     animation_pause(0.15)
     print(" ...", end="", flush=True)
     animation_pause(0.15)
@@ -210,9 +226,9 @@ def enable_compact_mode():
     global slow_print, animate_resource, hit_flash, spell_cast_effect, boss_warning, make_bar, closing_credits
     slow_print = compact_print
     animate_resource = compact_resource
-    hit_flash = lambda amount, target="enemy": None
+    hit_flash = lambda amount, target="enemy", critical=False: None
     spell_cast_effect = lambda spell: None
-    boss_warning = lambda: None
+    boss_warning = lambda message="BOSS APPROACHING": None
     make_bar = compact_bar
     closing_credits = compact_closing_credits
 
@@ -326,11 +342,15 @@ def next_boss_details():
         ascendant = number - len(BOSS_NAMES)
         name = f"Shadow Lord Ascendant {ascendant}"
         special = BOSS_SPECIALS[(number - 1) % len(BOSS_SPECIALS)]
+    strongest_spell = max(
+        (spell_damage_range(spell)[1] for spell in mage.spells if spell in DAMAGE_SPELLS),
+        default=2,
+    )
     return {
         "number": number,
         "name": name,
-        "hp": 40 + (number - 1) * 10,
-        "atk": 7 + (number - 1),
+        "hp": max(40 + (number - 1) * 10, 6 * strongest_spell),
+        "atk": max(7 + (number - 1), (mage.max_hp + 4) // 5),
         "reward": 30 + (number - 1) * 8,
         "special": special,
     }
@@ -349,6 +369,8 @@ class LoopMage:
         self.spells = ["Spark"]
         self.burn_turns = 0
         self.frozen_turns = 0
+        self.mana_regen_bonus = 0
+        self.mana_regen_turns = 0
 
     def gain_exp(self, amount):
         self.exp += amount
@@ -369,22 +391,50 @@ class LoopMage:
 
     def recover_mana(self, amount=1):
         old = self.mana
-        self.mana = min(self.max_mana, self.mana + amount)
+        bonus = self.mana_regen_bonus if self.mana_regen_turns else 0
+        self.mana = min(self.max_mana, self.mana + amount + bonus)
         if self.mana > old:
             animate_resource("Mana", old, self.mana, self.max_mana)
+        if self.mana_regen_turns:
+            restored = self.mana - old
+            self.mana_regen_turns -= 1
+            slow_print(f"Mana regeneration restores {restored} mana "
+                       f"({self.mana_regen_turns} turns remaining).")
+            if not self.mana_regen_turns:
+                self.mana_regen_bonus = 0
+                slow_print("The mana regeneration fades.")
 
 
 mage = LoopMage()
 MONSTERS = [
     {"name": "Grimoire Gremlin", "hp": 6, "atk": 2, "reward": 4},
-    {"name": "Soul-Vat Skeleton", "hp": 8, "atk": 3, "reward": 6},
-    {"name": "Hexfang Wolf", "hp": 10, "atk": 4, "reward": 8},
-    {"name": "Cinderhide Orc", "hp": 14, "atk": 5, "reward": 12},
-    {"name": "Rogue Arcanist", "hp": 16, "atk": 6, "reward": 16},
+    {"name": "Soul-Vat Skeleton", "hp": 7, "atk": 2, "reward": 5},
+    {"name": "Hexfang Wolf", "hp": 7, "atk": 2, "reward": 5},
+    {"name": "Cinderhide Orc", "hp": 8, "atk": 2, "reward": 6},
+    {"name": "Rogue Arcanist", "hp": 8, "atk": 2, "reward": 6},
     {"name": "Animated Quill", "hp": 4, "atk": 1, "reward": 3},
     {"name": "Dust Sprite", "hp": 5, "atk": 2, "reward": 4},
     {"name": "Runaway Homunculus", "hp": 6, "atk": 2, "reward": 5},
 ]
+
+
+def scale_hallway_monster(monster, level, ranked=False):
+    scaled = {
+        **monster,
+        "level": level,
+        "hp": monster["hp"] + min(16, (level - 1) // 2),
+        "atk": monster["atk"] + (level - 1) // 6,
+        "reward": monster["reward"] + level - 1,
+    }
+    if ranked and level >= 5:
+        rank, name = (3, "Champion") if level >= 20 else (2, "Elite") if level >= 10 else (1, "Veteran")
+        scaled["display_name"] = f"{name} {monster['name']}"
+        scaled["hp"] += rank
+        scaled["atk"] += 1
+        scaled["reward"] += 2 * rank
+    return scaled
+
+
 SPELL_DATA = {
     "Spark": (2, 4, "⚡", 2), "Advanced Spark": (4, 6, "⚡", 3),
     "Searing Rune": (3, 5, "🔥", 3), "Mana Leech": (2, 4, "⚡", 4),
@@ -541,19 +591,50 @@ def add_potion():
     slow_print("You received a potion!")
 
 
+def add_mana_potion(minor=False):
+    key = "minor_mana_potions" if minor else "mana_potions"
+    player["inventory"][key] += 1
+    name = "Minor Mana Potion" if minor else "Mana Regeneration Potion"
+    amount, duration = (1, 2) if minor else (2, 3)
+    slow_print(f"You received a {name}! It restores +{amount} bonus mana per turn for {duration} turns.")
+
+
 def add_scroll(name):
     player["inventory"]["scrolls"].append(name)
     slow_print(f"You received a scroll: {name}!")
 
 
+def drink_mana_potion(inventory, *, minor):
+    key = "minor_mana_potions" if minor else "mana_potions"
+    name = "Minor Mana Potion" if minor else "Mana Regeneration Potion"
+    amount, duration = (1, 2) if minor else (2, 3)
+    if inventory[key] <= 0:
+        slow_print(f"You have no {name}s!")
+        return None
+    if mage.mana >= mage.max_mana:
+        slow_print("Your mana is already full!")
+        return None
+    if mage.mana_regen_turns:
+        slow_print("Mana regeneration is already active.")
+        return None
+    inventory[key] -= 1
+    mage.mana_regen_bonus = amount
+    mage.mana_regen_turns = duration
+    slow_print(f"You drink a {name}. Gain +{amount} bonus mana each turn for {duration} turns.")
+    return "used"
+
+
 def use_item(chilled=False):
     inventory = player["inventory"]
-    if inventory["potions"] == 0 and not inventory["scrolls"]:
+    if (inventory["potions"] == 0 and inventory["mana_potions"] == 0
+            and inventory["minor_mana_potions"] == 0 and not inventory["scrolls"]):
         slow_print("You have no items to use!")
         return None
     slow_print("\nChoose an item:")
     slow_print(f"1. Potion ({inventory['potions']} available)")
-    slow_print("2. Scrolls")
+    slow_print(f"2. Mana Regeneration Potion ({inventory['mana_potions']} available)")
+    slow_print(f"3. Minor Mana Potion ({inventory['minor_mana_potions']} available)")
+    slow_print("4. Scrolls")
     choice = ask("Pick an item number")
     if choice == "1":
         if inventory["potions"] <= 0:
@@ -571,6 +652,10 @@ def use_item(chilled=False):
         animate_resource("HP", old_hp, mage.hp, mage.max_hp)
         return "used"
     if choice == "2":
+        return drink_mana_potion(inventory, minor=False)
+    if choice == "3":
+        return drink_mana_potion(inventory, minor=True)
+    if choice == "4":
         if not inventory["scrolls"]:
             slow_print("You have no scrolls!")
             return None
@@ -602,7 +687,7 @@ def use_item(chilled=False):
 def award_victory(enemy, spellbook_drop=False):
     global spellbook_state
     reward = enemy["reward"]
-    accent_print(f"\n🏆 Victory! You defeated the {enemy['name']}!", "32")
+    accent_print(f"\n🏆 Victory! You defeated the {enemy.get('display_name', enemy['name'])}!", "32")
     mage.gain_exp(reward)
     player["gems"] += reward
     accent_print(f"Reward: {reward} EXP and {reward} gems!", "32")
@@ -618,6 +703,10 @@ def award_victory(enemy, spellbook_drop=False):
         rare_scrolls_found.append(scroll)
         add_scroll(scroll)
         slow_print("A rare, single-use scroll! Each kind can be found only once.")
+    if (spellbook_drop and enemy.get("name") == "Rogue Arcanist"
+            and random.random() < MINOR_MANA_POTION_DROP_CHANCE):
+        add_mana_potion(minor=True)
+        slow_print("The Rogue Arcanist's focus crystal yielded a Minor Mana Potion.")
 
 
 def boss_attack(enemy):
@@ -669,6 +758,7 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
 
     def finish(result):
         recap["result"] = result
+        mage.mana_regen_bonus = mage.mana_regen_turns = 0
         if not deferred_recap:
             show_combat_recap(recap)
         return result
@@ -678,11 +768,14 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
         recap["damage"] += min(amount, max(0, enemy_hp))
         enemy_hp -= amount
 
-    slow_print(f"\nA {enemy['name']} appears!")
+    level = f" (Level {enemy['level']})" if "level" in enemy else ""
+    enemy_name = enemy.get("display_name", enemy["name"])
+    slow_print(f"\nA {enemy_name}{level} appears!")
     enemy_hp = enemy["hp"]
     enemy_burn_turns = enemy_burn_damage = enemy_frozen_turns = 0
     reflect_active = dodge_active = phase_two = False
     mage.burn_turns = mage.frozen_turns = 0
+    mage.mana_regen_bonus = mage.mana_regen_turns = 0
     turn = 1
 
     while enemy_hp > 0 and mage.hp > 0:
@@ -692,7 +785,7 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
             slow_print("❄️ You are chilled; your next action deals half damage.")
         print(f"\nPlayer HP: [{resource_bar(mage.hp, mage.max_hp, 'HP')}] {mage.hp}/{mage.max_hp}")
         print(f"Player Mana: [{resource_bar(mage.mana, mage.max_mana, 'Mana')}] {mage.mana}/{mage.max_mana}")
-        print(f"{enemy['name']} HP: [{resource_bar(enemy_hp, enemy['hp'], 'HP')}] {enemy_hp}/{enemy['hp']}")
+        print(f"{enemy_name} HP: [{resource_bar(enemy_hp, enemy['hp'], 'HP')}] {enemy_hp}/{enemy['hp']}")
         slow_print("\nChoose your action:\n1. Cast Spell\n2. Attack\n3. Use Item")
         if can_flee:
             slow_print("4. Run")
@@ -736,7 +829,8 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
             damage = random.randint(low, high)
             if chilled:
                 damage = max(1, damage // 2)
-            if random.random() < 0.10:
+            critical = random.random() < 0.10
+            if critical:
                 boosted = damage * random.uniform(1.5, 1.8)
                 rounded = int(boosted)
                 damage = max(damage + 1, rounded + (random.random() < boosted - rounded))
@@ -748,7 +842,7 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
             else:
                 slow_print(f"You strike for {damage} damage!")
             deal_damage(damage)
-            hit_flash(damage)
+            hit_flash(damage, critical=critical)
         elif action == "3":
             result = use_item(chilled)
             if result is None:
@@ -825,6 +919,7 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
         if enemy.get("special") and not phase_two and enemy_hp <= enemy["hp"] // 2:
             phase_two = True
             enemy["atk"] += 2
+            boss_warning("PHASE TWO")
             accent_print(f"\n⚠️ {enemy['name']} enters phase two! Attack increased by 2.", "33")
         turn += 1
     return finish("defeat" if mage.hp <= 0 else "victory")
@@ -832,10 +927,18 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
 
 def random_encounter():
     if random.random() < 0.5:
-        return battle(random.choice(MONSTERS), spellbook_drop=True)
+        template = random.choice(MONSTERS)
+        ranked = mage.level >= 5 and random.random() < 0.25
+        monster = scale_hallway_monster(template, mage.level, ranked=ranked)
+        return battle(monster, spellbook_drop=True)
     slow_print("The hallway is quiet… for now.")
     lazerus_banter(LAZERUS_HALLWAY_BANTER)
     return "safe"
+
+
+def spell_upgrade_cost(spell):
+    upgrade = spell_upgrades[spell]
+    return 12 + 3 * max(upgrade["low"], upgrade["high"])
 
 
 def shop():
@@ -846,17 +949,19 @@ def shop():
         "2": ("Scroll of Flames", 8, lambda: add_scroll("Scroll of Flames")),
         "3": ("Scroll of Frost", 8, lambda: add_scroll("Scroll of Frost")),
         "4": ("Scroll of Thunder", 10, lambda: add_scroll("Scroll of Thunder")),
+        "5": ("Mana Regeneration Potion", 15, lambda: add_mana_potion()),
     }
     while True:
         section_header(f"🏪 Academy Shop — Gems: {player['gems']}")
         if slow_print is compact_print:
             for index, (name, cost, _purchase) in prices.items():
-                compact_menu_entry(index, name, cost, [])
-            compact_menu_entry("5", "Upgrade a spell", 12, [])
+                details = ["+2 bonus mana per turn for 3 turns"] if index == "5" else []
+                compact_menu_entry(index, name, cost, details)
+            compact_menu_entry("6", "Upgrade a spell (from 12 gems)", None, [])
             print()
-            slow_print("6. Leave shop")
+            slow_print("7. Leave shop")
         else:
-            slow_print("1. Potion (10 gems)\n2. Scroll of Flames (8 gems)\n3. Scroll of Frost (8 gems)\n4. Scroll of Thunder (10 gems)\n5. Upgrade a spell (12 gems)\n6. Leave shop")
+            slow_print("1. Potion (10 gems)\n2. Scroll of Flames (8 gems)\n3. Scroll of Frost (8 gems)\n4. Scroll of Thunder (10 gems)\n5. Mana Regeneration Potion — 15 gems (+2 bonus mana per turn for 3 turns)\n6. Upgrade a spell (from 12 gems)\n7. Leave shop")
         choice = ask("What would you like to buy")
         if choice in prices:
             _name, cost, purchase = prices[choice]
@@ -865,7 +970,7 @@ def shop():
             else:
                 player["gems"] -= cost
                 purchase()
-        elif choice == "5":
+        elif choice == "6":
             upgradeable = [spell for spell in mage.spells if spell in spell_upgrades]
             if player["gems"] < 12:
                 slow_print("Not enough gems!")
@@ -874,20 +979,25 @@ def shop():
                 slow_print("You have no upgradeable spells yet.")
                 continue
             for index, spell in enumerate(upgradeable, 1):
+                cost = spell_upgrade_cost(spell)
                 if slow_print is compact_print:
-                    compact_menu_entry(index, spell, None, compact_spell_details(spell))
+                    compact_menu_entry(index, spell, cost, compact_spell_details(spell))
                 else:
-                    slow_print(f"{index}. {spell} — {describe_spell(spell)}")
+                    slow_print(f"{index}. {spell} ({cost} gems) — {describe_spell(spell)}")
             selected = ask("Choose a spell number")
             if not selected.isdigit() or not 1 <= int(selected) <= len(upgradeable):
                 slow_print("Invalid spell.")
                 continue
             spell = upgradeable[int(selected) - 1]
+            cost = spell_upgrade_cost(spell)
+            if player["gems"] < cost:
+                slow_print("Not enough gems!")
+                continue
             spell_upgrades[spell]["low"] += 1
             spell_upgrades[spell]["high"] += 1
-            player["gems"] -= 12
+            player["gems"] -= cost
             slow_print(f"✨ {spell} has been upgraded!")
-        elif choice == "6":
+        elif choice == "7":
             return
         else:
             slow_print("Invalid choice.")
@@ -1053,7 +1163,10 @@ def show_status():
     print(f"HP: [{resource_bar(mage.hp, mage.max_hp, 'HP')}] {mage.hp}/{mage.max_hp}")
     print(f"Mana: [{resource_bar(mage.mana, mage.max_mana, 'Mana')}] {mage.mana}/{mage.max_mana}")
     slow_print(f"Gems: {player['gems']} | Bosses defeated: {bosses_defeated}")
-    slow_print(f"Potions: {player['inventory']['potions']} | Scrolls: {len(player['inventory']['scrolls'])}")
+    slow_print(f"Potions: {player['inventory']['potions']} HP, "
+               f"{player['inventory']['mana_potions']} Mana, "
+               f"{player['inventory']['minor_mana_potions']} Minor Mana | "
+               f"Scrolls: {len(player['inventory']['scrolls'])}")
     if spellbook_state == "held":
         slow_print("Old spellbook: use in the classroom after learning Fireball or Ice Shard")
     slow_print("Spells: " + ", ".join(mage.spells))
@@ -1070,6 +1183,7 @@ def boss_battle():
     boss_number = f"{boss['number']}/{len(BOSS_NAMES)}" if boss["number"] <= len(BOSS_NAMES) else str(boss["number"])
     slow_print(f"\n💀 Boss {boss_number}: {boss['name']}")
     slow_print(f"HP: {boss['hp']} | Attack: {boss['atk']} | Reward: {boss['reward']} EXP and gems")
+    slow_print("Boss HP and attack may scale up with your maximum HP and strongest damage spell.")
     slow_print(f"Special ability: {SPECIAL_DESCRIPTIONS[boss['special']]}. Phase two begins at half HP and adds 2 attack.")
     if boss["number"] == 1:
         slow_print("Tip: Rest before the fight if you are not at full HP and mana. You can also prepare Reflect or use a potion.")
@@ -1115,6 +1229,8 @@ def reset_game():
     mage.reset()
     player["gems"] = 0
     player["inventory"]["potions"] = 0
+    player["inventory"]["mana_potions"] = 0
+    player["inventory"]["minor_mana_potions"] = 0
     player["inventory"]["scrolls"].clear()
     bosses_defeated = 0
     endless_mode = False
@@ -1199,6 +1315,8 @@ def validate_save(data):
     require(isinstance(saved_player.get("name"), str) and nonnegative(saved_player.get("gems")),
             "Invalid player data.")
     require(isinstance(inventory, dict) and nonnegative(inventory.get("potions")), "Invalid inventory.")
+    require(nonnegative(inventory.get("mana_potions", 0))
+            and nonnegative(inventory.get("minor_mana_potions", 0)), "Invalid mana potions.")
     scrolls = inventory.get("scrolls")
     require(isinstance(scrolls, list) and all(isinstance(s, str) and s in SCROLL_DATA for s in scrolls),
             "Invalid scrolls.")
@@ -1268,6 +1386,8 @@ def load_game():
                                    for s, value in data["spell_upgrades"].items()}
     player.clear()
     player.update(data["player"])
+    player["inventory"].setdefault("mana_potions", 0)
+    player["inventory"].setdefault("minor_mana_potions", 0)
     for field, value in data["mage"].items():
         if field in ("level", "exp", "exp_to_next_level", "max_hp", "hp", "max_mana", "mana", "spells"):
             setattr(mage, field, value)

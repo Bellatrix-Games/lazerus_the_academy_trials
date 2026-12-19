@@ -14,6 +14,7 @@ import lazerus_the_academy_trials as game
 
 STANDARD_SPELL_EFFECT = game.spell_cast_effect
 STANDARD_BOSS_WARNING = game.boss_warning
+STANDARD_HIT_FLASH = game.hit_flash
 STANDARD_PRINT = game.slow_print
 STANDARD_RESOURCE = game.animate_resource
 
@@ -81,6 +82,46 @@ class AnimationTests(BaseGameTest):
         self.assertLess(output.index("BOSS APPROACHING"), output.index("Shadow Lord emerges!"))
         self.assertGreater(sleep.call_count, 2)
         battle.assert_called_once()
+
+    def test_boss_phase_two_uses_warning_animation(self):
+        enemy = {"name": "Target", "hp": 10, "atk": 1, "reward": 1, "special": "heavy"}
+        with patch.object(game, "boss_warning", wraps=STANDARD_BOSS_WARNING) as warning, \
+             patch.object(game.time, "sleep"), \
+             patch.object(game, "ask", return_value="2"), \
+             patch.object(game.random, "randint", return_value=5), \
+             patch.object(game.random, "random", return_value=0.5):
+            self.assertEqual(
+                game.battle(enemy, can_flee=False, player_attack_range=(5, 5)),
+                "victory",
+            )
+        warning.assert_called_once_with("PHASE TWO")
+        self.assertIn("PHASE TWO", self.output.getvalue())
+
+    def test_compact_mode_skips_phase_two_warning_animation(self):
+        enemy = {"name": "Target", "hp": 10, "atk": 1, "reward": 1, "special": "heavy"}
+        with patch.object(game.time, "sleep") as sleep, \
+             patch.object(game, "ask", return_value="2"), \
+             patch.object(game.random, "randint", return_value=5), \
+             patch.object(game.random, "random", return_value=0.5):
+            self.assertEqual(
+                game.battle(enemy, can_flee=False, player_attack_range=(5, 5)),
+                "victory",
+            )
+        self.assertNotIn("⚠️ PHASE TWO", self.output.getvalue())
+        sleep.assert_not_called()
+
+    def test_critical_hit_flash_respects_animation_speed(self):
+        with patch.object(game, "animation_speed", 1.0), patch.object(game.time, "sleep") as sleep:
+            STANDARD_HIT_FLASH(8, critical=True)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertIn("★ CRITICAL HIT!", self.output.getvalue())
+        self.assertIn("✦ CRITICAL HIT!", self.output.getvalue())
+
+        self.output.seek(0)
+        self.output.truncate()
+        with patch.object(game, "animation_speed", 0), patch.object(game.time, "sleep") as sleep:
+            STANDARD_HIT_FLASH(8, critical=True)
+        sleep.assert_not_called()
 
     def test_compact_mode_skips_new_animations(self):
         with patch.object(game.time, "sleep") as sleep, \
@@ -201,10 +242,13 @@ class GameplayTests(BaseGameTest):
         with patch.object(game, "ask", return_value="2"), \
              patch.object(game.random, "randint", return_value=1), \
              patch.object(game.random, "random", return_value=0), \
-             patch.object(game.random, "uniform", return_value=1.5):
+             patch.object(game.random, "uniform", return_value=1.5), \
+             patch.object(game, "hit_flash", STANDARD_HIT_FLASH), \
+             patch.object(game.time, "sleep"):
             self.assertEqual(game.battle(enemy), "victory")
         self.assertTrue(game.achievements["first_critical"])
         self.assertIn("A Critical First", " ".join(self.output.getvalue().split()))
+        self.assertIn("CRITICAL HIT!", self.output.getvalue())
 
     def test_windows_console_enables_colors_for_resources_and_notifications(self):
         kernel32 = MagicMock()
@@ -336,6 +380,60 @@ class GameplayTests(BaseGameTest):
         self.assertIn("Boss 16: Shadow Lord Ascendant 1", " ".join(self.output.getvalue().split()))
         battle.assert_called_once()
 
+    def test_bosses_scale_up_with_player_power_without_lowering_base_stats(self):
+        first = game.next_boss_details()
+        self.assertEqual((first["hp"], first["atk"]), (40, 7))
+        game.mage.max_hp = 200
+        game.mage.spells = ["Spark", "Fireball"]
+        game.spell_upgrades["Fireball"] = {"low": 30, "high": 30}
+        game.spell_training["Fireball"] = 4
+        for defeated, base_hp, base_atk in ((0, 40, 7), (14, 180, 21), (15, 190, 22)):
+            with self.subTest(defeated=defeated):
+                game.bosses_defeated = defeated
+                boss = game.next_boss_details()
+                self.assertEqual(boss["hp"], max(base_hp, 6 * 41))
+                self.assertEqual(boss["atk"], max(base_atk, 40))
+
+    def test_scaled_boss_preview_matches_battle(self):
+        game.mage.max_hp = 200
+        game.spell_upgrades["Spark"] = {"low": 50, "high": 50}
+        with patch.object(game, "ask", return_value="yes"), \
+             patch.object(game, "battle", side_effect=self.defeated_battle) as battle:
+            self.assertEqual(game.boss_battle(), "defeat")
+        boss = battle.call_args.args[0]
+        self.assertEqual((boss["hp"], boss["atk"]), (324, 40))
+        self.assertIn("HP: 324 | Attack: 40", " ".join(self.output.getvalue().split()))
+        self.assertIn("Boss HP and attack may scale up", " ".join(self.output.getvalue().split()))
+
+    def test_overpowered_final_boss_rewards_preparation(self):
+        for prepared in (False, True):
+            with self.subTest(prepared=prepared):
+                game.reset_game()
+                game.mage.level = 40
+                game.mage.exp_to_next_level = 400
+                game.mage.max_hp = game.mage.hp = 127
+                game.mage.max_mana = game.mage.mana = 88
+                game.mage.spells = ["Spark", "Fireball"]
+                game.spell_upgrades["Fireball"] = {"low": 651, "high": 651}
+                game.player["inventory"]["potions"] = 5 if prepared else 0
+                game.bosses_defeated = 14
+                boss = game.next_boss_details()
+
+                def choose(prompt):
+                    if prompt == "What will you do":
+                        return "3" if game.mage.hp <= 60 and game.player["inventory"]["potions"] else "1"
+                    if prompt == "Choose a spell number":
+                        return "2"
+                    if prompt == "Pick an item number":
+                        return "1"
+                    self.fail(f"Unexpected prompt: {prompt}")
+
+                with patch.object(game, "ask", side_effect=choose), \
+                     patch.object(game.random, "random", return_value=0.5), \
+                     patch.object(game.random, "randint", side_effect=lambda low, high: high):
+                    self.assertEqual(game.battle(boss, can_flee=False),
+                                     "victory" if prepared else "defeat")
+
     def test_combat_turns_advance_only_after_a_used_turn(self):
         with patch.object(game, "ask", side_effect=["invalid", "2", "4"]), \
              patch.object(game.random, "randint", return_value=1):
@@ -398,21 +496,45 @@ class GameplayTests(BaseGameTest):
 
     def test_compact_shop_spaces_choices_and_preserves_purchases_and_upgrades(self):
         game.player["gems"] = 30
-        with patch.object(game, "ask", side_effect=["1", "5", "1", "6"]), \
+        with patch.object(game, "ask", side_effect=["1", "6", "1", "7"]), \
              patch.object(game.random, "choice", side_effect=lambda lines: lines[0]):
             game.shop()
         output = self.output.getvalue()
         self.assertIn("🏪 Academy Shop — Gems: 30\n--------------------", output)
         self.assertIn("1. Potion — 10 gems\n\n2. Scroll of Flames — 8 gems", output)
-        self.assertIn("5. Upgrade a spell — 12 gems\n\n6. Leave shop", output)
-        self.assertIn("1. Spark\n   Damage: 2-4 | Mana: 2", output)
+        self.assertIn("5. Mana Regeneration Potion — 15 gems", output)
+        self.assertIn("6. Upgrade a spell (from 12 gems)\n\n7. Leave shop", output)
+        self.assertIn("1. Spark — 12 gems\n   Damage: 2-4 | Mana: 2", output)
         self.assertEqual(game.player["inventory"]["potions"], 1)
         self.assertEqual(game.player["gems"], 8)
         self.assertEqual(game.spell_upgrades["Spark"], {"low": 1, "high": 1})
 
+    def test_spell_upgrade_prices_increase_and_check_selected_spell(self):
+        game.player["gems"] = 39
+        with patch.object(game, "ask", side_effect=["6", "1", "6", "1", "6", "1", "7"]):
+            game.shop()
+        self.assertEqual(game.spell_upgrades["Spark"], {"low": 2, "high": 2})
+        self.assertEqual(game.player["gems"], 12)
+        output = " ".join(self.output.getvalue().split())
+        self.assertIn("Spark — 12 gems", output)
+        self.assertIn("Spark — 15 gems", output)
+        self.assertIn("Spark — 18 gems", output)
+        self.assertIn("Not enough gems!", output)
+
+    def test_shop_sells_mana_regeneration_potion(self):
+        game.player["gems"] = 20
+        with patch.object(game, "ask", side_effect=["5", "7"]):
+            game.shop()
+        self.assertEqual(game.player["inventory"]["mana_potions"], 1)
+        self.assertEqual(game.player["gems"], 5)
+        self.assertIn(
+            "Mana Regeneration Potion — 15 gems +2 bonus mana per turn for 3 turns",
+            " ".join(self.output.getvalue().split()),
+        )
+
     def test_shop_and_classroom_separate_lazerus_comments(self):
         print("Previous menu")
-        with patch.object(game, "ask", return_value="6"), \
+        with patch.object(game, "ask", return_value="7"), \
              patch.object(game.random, "choice", side_effect=lambda lines: lines[0]):
             game.shop()
         output = self.output.getvalue()
@@ -503,7 +625,7 @@ class GameplayTests(BaseGameTest):
         game.player["inventory"]["scrolls"] = ["Scroll of Flames"]
         with patch.object(game.random, "randint", side_effect=lambda low, high: high):
             self.assertEqual(game.cast_spell("Spark", chilled=True)[1], 2)
-            with patch.object(game, "ask", side_effect=["2", "1"]):
+            with patch.object(game, "ask", side_effect=["4", "1"]):
                 self.assertEqual(game.use_item(chilled=True)[1], 5)
         self.assertIn("It deals 2 damage", self.output.getvalue())
         self.assertIn("It deals 5 damage", " ".join(self.output.getvalue().split()))
@@ -516,6 +638,7 @@ class GameplayTests(BaseGameTest):
         self.assertIn("Advanced Spark", game.mage.spells)
         self.assertEqual(game.spell_upgrades["Advanced Spark"], {"low": 3, "high": 3})
         self.assertEqual(game.spell_upgrades["Spark"], {"low": 0, "high": 0})
+        self.assertEqual(game.spell_upgrade_cost("Advanced Spark"), 21)
 
         game.mage.spells = ["Spark", "Fireball"]
         game.spell_upgrades["Fireball"] = {"low": 2, "high": 2}
@@ -586,7 +709,7 @@ class GameplayTests(BaseGameTest):
             game.award_victory(enemy, spellbook_drop=True)
         self.assertEqual(game.rare_scrolls_found, list(game.RARE_SCROLLS))
         self.assertEqual(game.player["inventory"]["scrolls"], list(game.RARE_SCROLLS))
-        with patch.object(game, "ask", side_effect=["2", "1"]), \
+        with patch.object(game, "ask", side_effect=["4", "1"]), \
              patch.object(game.random, "randint", return_value=16):
             self.assertEqual(game.use_item(chilled=True), ("damage", 8, ("burn", 2, 1)))
         self.assertEqual(game.player["inventory"]["scrolls"], ["Scroll of Blizzard"])
@@ -603,7 +726,7 @@ class GameplayTests(BaseGameTest):
                 game.player["inventory"]["scrolls"] = [scroll]
                 self.output.seek(0)
                 self.output.truncate()
-                with patch.object(game, "ask", side_effect=["3", "2", "1", "4"]), \
+                with patch.object(game, "ask", side_effect=["3", "4", "1", "4"]), \
                      patch.object(game.random, "randint", side_effect=lambda low, high: low):
                     self.assertEqual(game.battle({"name": "Target", "hp": 100, "atk": 4, "reward": 1}), "fled")
                 self.assertIn(expected, " ".join(self.output.getvalue().split()))
@@ -697,6 +820,138 @@ class GameplayTests(BaseGameTest):
             roll.assert_not_called()
         self.assertEqual(game.spellbook_state, "used")
         self.assertIn("Train Ice Shard (20 gems)", self.output.getvalue())
+
+
+class ManaPotionTests(BaseGameTest):
+    def test_mana_regeneration_potion_restores_bonus_for_three_turns(self):
+        game.player["inventory"]["mana_potions"] = 1
+        game.mage.mana = 0
+        with patch.object(game, "ask", side_effect=["3", "2", "2", "2", "4"]), \
+             patch.object(game.random, "randint", return_value=1), \
+             patch.object(game.random, "random", return_value=0.5):
+            self.assertEqual(
+                game.battle({"name": "Target", "hp": 50, "atk": 1, "reward": 1}),
+                "fled",
+            )
+        self.assertEqual(game.player["inventory"]["mana_potions"], 0)
+        self.assertEqual(game.mage.mana, 9)
+        self.assertEqual(game.mage.mana_regen_turns, 0)
+        output = " ".join(self.output.getvalue().split())
+        self.assertEqual(output.count("Mana regeneration restores"), 3)
+        self.assertIn("The mana regeneration fades.", output)
+
+    def test_minor_mana_potion_regenerates_for_two_turns(self):
+        game.player["inventory"]["minor_mana_potions"] = 1
+        game.mage.mana = 2
+        with patch.object(game, "ask", return_value="3"):
+            self.assertEqual(game.use_item(), "used")
+        self.assertEqual(game.mage.mana_regen_bonus, 1)
+        self.assertEqual(game.mage.mana_regen_turns, 2)
+        game.mage.recover_mana()
+        self.assertEqual(game.mage.mana, 4)
+        self.assertEqual(game.mage.mana_regen_turns, 1)
+        game.mage.recover_mana()
+        self.assertEqual(game.mage.mana, 6)
+        self.assertEqual(game.mage.mana_regen_bonus, 0)
+        self.assertEqual(game.mage.mana_regen_turns, 0)
+
+    def test_active_mana_regeneration_does_not_stack_or_consume_another_potion(self):
+        game.player["inventory"]["minor_mana_potions"] = 1
+        game.mage.mana = 2
+        game.mage.mana_regen_bonus = 2
+        game.mage.mana_regen_turns = 2
+        with patch.object(game, "ask", return_value="3"):
+            self.assertIsNone(game.use_item())
+        self.assertEqual(game.player["inventory"]["minor_mana_potions"], 1)
+        self.assertEqual(game.mage.mana_regen_bonus, 2)
+        self.assertEqual(game.mage.mana_regen_turns, 2)
+
+    def test_rogue_arcanist_drops_minor_mana_potion_only_in_hallway(self):
+        arcanist = {"name": "Rogue Arcanist", "reward": 1}
+        game.spellbook_state = "used"
+        game.rare_scrolls_found[:] = game.RARE_SCROLLS
+        with patch.object(game.random, "random", side_effect=[0.2499, 0.25]) as roll:
+            game.award_victory(arcanist, spellbook_drop=True)
+            game.award_victory(arcanist, spellbook_drop=True)
+            game.award_victory(arcanist, spellbook_drop=False)
+            game.award_victory({"name": "Dust Sprite", "reward": 1}, spellbook_drop=True)
+        self.assertEqual(game.player["inventory"]["minor_mana_potions"], 1)
+        self.assertEqual(roll.call_count, 2)
+
+
+class HallwayScalingTests(BaseGameTest):
+    def test_encounter_uses_apprentice_level_without_changing_monster_template(self):
+        arcanist = next(monster for monster in game.MONSTERS if monster["name"] == "Rogue Arcanist")
+        original = arcanist.copy()
+        game.mage.level = 10
+        with patch.object(game.random, "random", return_value=0), \
+             patch.object(game.random, "choice", return_value=arcanist), \
+             patch.object(game, "battle", return_value="victory") as battle:
+            self.assertEqual(game.random_encounter(), "victory")
+        monster = battle.call_args.args[0]
+        self.assertEqual(monster["name"], "Rogue Arcanist")
+        self.assertEqual(monster["level"], 10)
+        self.assertGreater(monster["hp"], original["hp"])
+        self.assertGreater(monster["atk"], original["atk"])
+        self.assertGreater(monster["reward"], original["reward"])
+        self.assertEqual(battle.call_args.kwargs, {"spellbook_drop": True})
+        self.assertEqual(arcanist, original)
+
+    def test_ranked_encounters_unlock_and_roll_at_one_in_four(self):
+        template = game.MONSTERS[0]
+        for level, roll, rank in ((4, None, None), (5, 0.2499, "Veteran"),
+                                  (9, 0.25, None), (10, 0, "Elite"),
+                                  (20, 0, "Champion")):
+            with self.subTest(level=level, roll=roll):
+                game.mage.level = level
+                rolls = [0] if roll is None else [0, roll]
+                with patch.object(game.random, "random", side_effect=rolls) as random_roll, \
+                     patch.object(game.random, "choice", return_value=template), \
+                     patch.object(game, "battle", return_value="victory") as battle:
+                    self.assertEqual(game.random_encounter(), "victory")
+                monster = battle.call_args.args[0]
+                regular = game.scale_hallway_monster(template, level)
+                self.assertEqual(random_roll.call_count, len(rolls))
+                self.assertEqual(monster["name"], template["name"])
+                self.assertEqual(monster.get("display_name"), f"{rank} {template['name']}" if rank else None)
+                if rank:
+                    self.assertGreater(monster["hp"], regular["hp"])
+                    self.assertGreater(monster["atk"], regular["atk"])
+                    self.assertGreater(monster["reward"], regular["reward"])
+                else:
+                    self.assertEqual(monster, regular)
+
+    def test_hallway_monsters_can_be_defeated_with_starting_spell_at_full_health(self):
+        for level in (1, 5, 10, 20, 50, 100):
+            for template in game.MONSTERS:
+                with self.subTest(level=level, monster=template["name"]):
+                    game.reset_game()
+                    game.mage.level = level
+                    game.mage.exp_to_next_level = level * 10
+                    game.mage.max_hp = game.mage.hp = 10 + 3 * (level - 1)
+                    game.mage.max_mana = game.mage.mana = 10 + 2 * (level - 1)
+                    monster = game.scale_hallway_monster(template, level, ranked=True)
+                    with patch.object(game, "ask", return_value="1"), \
+                         patch.object(game.random, "randint", side_effect=lambda low, high: low), \
+                         patch.object(game.random, "random", return_value=0.9):
+                        self.assertEqual(game.battle(monster), "victory")
+
+    def test_scaled_encounters_remain_dangerous_when_player_has_not_rested(self):
+        game.mage.hp = 1
+        monster = game.scale_hallway_monster(game.MONSTERS[0], game.mage.level)
+        with patch.object(game, "ask", return_value="1"), \
+             patch.object(game.random, "randint", side_effect=lambda low, high: low):
+            self.assertEqual(game.battle(monster), "defeat")
+
+    def test_ranked_arcanist_can_drop_minor_potion(self):
+        arcanist = next(monster for monster in game.MONSTERS if monster["name"] == "Rogue Arcanist")
+        monster = game.scale_hallway_monster(arcanist, 5, ranked=True)
+        game.spellbook_state = "used"
+        game.rare_scrolls_found[:] = game.RARE_SCROLLS
+        with patch.object(game.random, "random", return_value=0):
+            game.award_victory(monster, spellbook_drop=True)
+        self.assertEqual(game.player["inventory"]["minor_mana_potions"], 1)
+        self.assertIn("Veteran Rogue Arcanist", " ".join(self.output.getvalue().split()))
 
 
 class SaveTests(BaseGameTest):
@@ -801,7 +1056,12 @@ class SaveTests(BaseGameTest):
     def test_round_trip_restores_campaign_and_endless_progress(self):
         for endless, bosses in ((False, 4), (True, 16)):
             game.reset_game()
-            game.player.update(name="Luna", gems=42, inventory={"potions": 2, "scrolls": ["Scroll of Frost"]})
+            game.player.update(name="Luna", gems=42, inventory={
+                "potions": 2,
+                "mana_potions": 1,
+                "minor_mana_potions": 2,
+                "scrolls": ["Scroll of Frost"],
+            })
             game.mage.level, game.mage.exp, game.mage.exp_to_next_level = 3, 5, 30
             game.mage.max_hp, game.mage.hp = 30, 17
             game.mage.max_mana, game.mage.mana = 20, 9
@@ -814,13 +1074,35 @@ class SaveTests(BaseGameTest):
                 game.reset_game()
                 game.player["name"] = "Other"
                 game.load_game()
-            self.assertEqual(game.player, {"name": "Luna", "gems": 42, "inventory": {"potions": 2, "scrolls": ["Scroll of Frost"]}})
+            self.assertEqual(game.player, {
+                "name": "Luna",
+                "gems": 42,
+                "inventory": {
+                    "potions": 2,
+                    "mana_potions": 1,
+                    "minor_mana_potions": 2,
+                    "scrolls": ["Scroll of Frost"],
+                },
+            })
             self.assertEqual((game.mage.level, game.mage.exp, game.mage.exp_to_next_level), (3, 5, 30))
             self.assertEqual((game.mage.hp, game.mage.max_hp, game.mage.mana, game.mage.max_mana), (17, 30, 9, 20))
             self.assertEqual(game.mage.spells, ["Spark", "Fireball"])
             self.assertEqual(game.spell_upgrades["Fireball"], {"low": 2, "high": 2})
             self.assertEqual(game.spell_training["Fireball"], 3)
             self.assertEqual((game.bosses_defeated, game.endless_mode), (bosses, endless))
+
+    def test_old_saves_default_missing_mana_potions(self):
+        game.save_game()
+        with open(self.save_path, encoding="utf-8") as save:
+            data = json.load(save)
+        del data["player"]["inventory"]["mana_potions"]
+        del data["player"]["inventory"]["minor_mana_potions"]
+        with open(self.save_path, "w", encoding="utf-8") as save:
+            json.dump(data, save)
+        with patch.object(game, "ask", return_value="yes"):
+            game.load_game()
+        self.assertEqual(game.player["inventory"]["mana_potions"], 0)
+        self.assertEqual(game.player["inventory"]["minor_mana_potions"], 0)
 
     def test_invalid_or_missing_save_does_not_change_progress(self):
         with patch.object(game, "ask", return_value="yes"):
@@ -935,6 +1217,7 @@ class SaveTests(BaseGameTest):
         self.assertEqual(game.mage.spells, ["Spark", "Inferno", "Absolute Zero"])
         self.assertEqual(game.spell_upgrades["Inferno"], {"low": 2, "high": 3})
         self.assertEqual(game.spell_upgrades["Absolute Zero"], {"low": 1, "high": 1})
+        self.assertEqual(game.spell_upgrade_cost("Inferno"), 21)
         self.assertEqual(game.spell_training["Fireball"], 2)
         self.assertEqual(game.rare_scrolls_found, [])
 
@@ -947,7 +1230,7 @@ class SaveTests(BaseGameTest):
             game.load_game()
         self.assertEqual(game.rare_scrolls_found, list(game.RARE_SCROLLS))
         self.assertEqual(game.player["inventory"]["scrolls"], ["Scroll of Blizzard"])
-        with patch.object(game, "ask", side_effect=["2", "1"]), \
+        with patch.object(game, "ask", side_effect=["4", "1"]), \
              patch.object(game.random, "randint", return_value=12):
             game.use_item()
         with patch.object(game, "ask", return_value="yes"):

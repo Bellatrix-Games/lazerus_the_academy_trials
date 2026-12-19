@@ -24,6 +24,7 @@ Python packages are required.
 - 15-boss campaign with escalating encounters
 - Optional Endless Ascendant Mode after completing the campaign
 - Turn-based combat with spells, items, status effects, bosses, and phase-two attacks
+- A purchasable mana-regeneration potion and Minor Mana Potion drops from hallway Rogue Arcanists
 - Monster exploration encounters and random rewards
 - Spell learning, upgrades, family training, potions, and combat scrolls
 - Leveling, EXP, gems, HP, and mana progression
@@ -35,6 +36,14 @@ Python packages are required.
 - Choice of Standard or Compact display mode when starting the game
 
 The Academy's roaming monsters include weaker Animated Quills, Dust Sprites, and Runaway Homunculi alongside Grimoire Gremlins, Soul-Vat Skeletons, Hexfang Wolves, Cinderhide Orcs, and Rogue Arcanists.
+Hallway monsters match the apprentice's level, with HP, attack, and rewards
+increasing as the apprentice levels. Starting at level 5, each monster encounter
+has a 25% chance to be a stronger ranked variant with extra rewards: Veteran at
+level 5, Elite at level 10, and Champion at level 20. Ranked Rogue Arcanists can
+still drop Minor Mana Potions. Campaign and Endless bosses have their own
+scaling: their HP and attack never fall below their normal values, but can
+increase with the apprentice's strongest damage spell and maximum HP. The boss
+preview shows the resulting stats before you decide to fight.
 
 ## Requirements
 
@@ -96,6 +105,9 @@ The game asks which display mode to use:
 
 After naming your apprentice, you can choose to view or skip a quick tutorial.
 Combat recaps show damage dealt, rewards, and achievements earned during the battle.
+Each apprentice level grants 3 maximum HP and 2 maximum mana, and restores both
+resources to full. There is no game-defined level cap; EXP required for the
+next level increases as you progress.
 Damage is capped at the enemy's remaining HP, including damage from burn and reflected attacks.
 The classroom groups attack, defense, healing, and training choices, and shows
 the gems available. Replacement spells list any shop or training damage bonuses
@@ -137,6 +149,14 @@ offers the choice again. Achievements are saved with progress; older game saves
 remain compatible. Basic attacks have a 10% critical-hit chance with a random
 50–80% bonus, rounded to whole damage with at least one extra point. Lazerus
 reacts to the first critical hit and occasionally to later ones.
+
+The shop sells a **Mana Regeneration Potion** for 15 gems. In combat, it adds 2
+bonus mana to the normal 1-mana end-of-turn recovery for the next 3 turns (3
+total per turn). A hallway victory against a Rogue Arcanist has a 25% chance
+to award a **Minor Mana Potion**, which adds 1 bonus mana per turn for 2 turns
+(2 total per turn).
+Mana potions cannot be used at full mana or while another regeneration effect
+is active; using one consumes a combat turn.
 
 Combat turns are labeled, with player HP, mana, and enemy HP shown before each choice.
 Boss progress remains available in **View Status**.
@@ -193,7 +213,19 @@ uploads an older save.
 
 ## Spell Progression
 
-The shop increases a damage spell's range by 1 for 12 gems. Classroom training adds 1 damage to the current spell in the Fireball or Ice Shard family without replacing it; the price increases as the family levels up. Alternatively, learn a replacement: Fireball becomes **Inferno**, then **Hellfire**; Ice Shard becomes **Glacial Spike**, then **Absolute Zero**. Replacements retain shop upgrades and family training, cost more mana, and improve the family's burn or attack-weakening effect. The classroom previews the resulting damage, effect, and mana cost. Old saves automatically migrate the previous tier names.
+The shop increases a damage spell's range by 1. The first upgrade costs 12
+gems, and each subsequent upgrade to that spell costs 3 more; the shop shows
+the current price before purchase. Retained upgrades also count toward the
+price of a replacement spell, including upgrades from older saves. For an older
+save with unequal minimum and maximum damage bonuses, the higher bonus sets
+the price. Classroom training adds 1 damage to the current spell in the Fireball
+or Ice Shard family without replacing it; the price increases as the family
+levels up. Alternatively, learn a replacement: Fireball becomes **Inferno**,
+then **Hellfire**; Ice Shard becomes **Glacial Spike**, then **Absolute Zero**.
+Replacements retain shop upgrades and family training, cost more mana, and
+improve the family's burn or attack-weakening effect. The classroom previews
+the resulting damage, effect, and mana cost. Old saves automatically migrate
+the previous tier names.
 
 Each defeated hallway monster has a 1% chance to drop an old spellbook until you find one. Keep it until you have learned Fireball or Ice Shard, then use it in the classroom for one free training level in a family of your choice. The book is consumed, and no more drop during that playthrough. Paid training after that costs the normal price for the new level. The book and its use are saved with your progress.
 
@@ -225,6 +257,11 @@ must be managed in Discord or the repository's webhook settings.
 
 - Added achievements, critical hits, combat recaps, a boss autosave, an optional
   tutorial, and animation speed choices.
+- Added a distinct critical-hit flash and a warning animation when bosses enter phase two.
+- Added Mana Regeneration Potions for sale and Minor Mana Potion drops from hallway Rogue Arcanists.
+- Matched hallway monster levels and rewards to the apprentice's level.
+- Added occasional ranked hallway monsters and rising shop spell-upgrade prices.
+- Kept campaign and Endless bosses challenging for overpowered apprentices with upward-only scaling.
 - Added section headers, clearer victory and level-up highlights, and rare Lazerus milestone remarks.
 - Grouped classroom lessons and clarified retained replacement bonuses.
 - Grouped the main hall menu, added combat turn labels, and moved boss details to a preview with confirmation.
