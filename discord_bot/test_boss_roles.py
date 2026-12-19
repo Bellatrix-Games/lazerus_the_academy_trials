@@ -107,6 +107,59 @@ class BossRoleTests(unittest.IsolatedAsyncioTestCase):
         await boss_roles.setup_boss_roles.callback(interaction)
         self.assertIn("Manage Server", interaction.response.send_message.await_args.args[0])
 
+    async def test_tournament_setup_preserves_boss_roles_and_reuses_roles(self):
+        existing = {1: SimpleNamespace(id=1)}
+        boss_roles.save_role_ids(123, {boss_roles.ROLE_NAMES[0]: 1})
+        guild = SimpleNamespace(id=123, get_role=existing.get)
+
+        async def create_role(**kwargs):
+            role = SimpleNamespace(id=len(existing) + 1, name=kwargs["name"])
+            existing[role.id] = role
+            self.assertEqual(kwargs["permissions"].value, 0)
+            return role
+
+        guild.create_role = AsyncMock(side_effect=create_role)
+        interaction = self.interaction(guild)
+        await boss_roles.setup_tournament_roles.callback(interaction)
+        await boss_roles.setup_tournament_roles.callback(interaction)
+        self.assertEqual(guild.create_role.await_count, 3)
+        self.assertEqual(len(boss_roles.load_role_ids(123)), 4)
+
+    async def test_tournament_claim_awards_only_earned_missing_roles(self):
+        roles = [SimpleNamespace(id=n) for n in range(1, 4)]
+        boss_roles.save_role_ids(123, dict(zip(boss_roles.TOURNAMENT_ROLE_NAMES.values(), range(1, 4))))
+        guild = SimpleNamespace(id=123, get_role=lambda role_id: next(
+            (role for role in roles if role.id == role_id), None))
+        interaction = self.interaction(guild)
+        interaction.user.roles = [roles[0]]
+        game.tournament_best = 25
+        save = SimpleNamespace(size=100, read=AsyncMock(return_value=self.save(15, True)))
+        await boss_roles.claim_tournament_roles.callback(interaction, save)
+        interaction.user.add_roles.assert_awaited_once_with(
+            roles[1], reason="Lazerus tournament progress claim")
+        self.assertIn("25 wins", interaction.followup.send.await_args.args[0])
+        old = json.loads(save.read.return_value)
+        del old["tournament_best"]
+        for version in (2, 3):
+            old["version"] = version
+            save.read.return_value = json.dumps(old).encode()
+            interaction.user.add_roles.reset_mock()
+            await boss_roles.claim_tournament_roles.callback(interaction, save)
+            interaction.user.add_roles.assert_not_awaited()
+            self.assertIn("0 wins", interaction.followup.send.await_args.args[0])
+
+    async def test_tournament_claim_reports_missing_roles_and_invalid_saves(self):
+        interaction = self.interaction(SimpleNamespace(id=123, get_role=lambda role_id: None))
+        game.tournament_best = 10
+        save = SimpleNamespace(size=100, read=AsyncMock(return_value=self.save(15, True)))
+        with self.assertLogs(boss_roles.log, level="ERROR"):
+            await boss_roles.claim_tournament_roles.callback(interaction, save)
+        interaction.user.add_roles.assert_not_awaited()
+        self.assertIn("/setup-tournament-roles", interaction.followup.send.await_args.args[0])
+        save.read.return_value = b"bad save"
+        await boss_roles.claim_tournament_roles.callback(interaction, save)
+        self.assertIn("Could not read the save", interaction.followup.send.await_args.args[0])
+
 
 if __name__ == "__main__":
     unittest.main()

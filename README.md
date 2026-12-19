@@ -23,6 +23,7 @@ Python packages are required.
 
 - 15-boss campaign with escalating encounters
 - Optional Endless Ascendant Mode after completing the campaign
+- Tournament Mode with escalating monster streaks and personal-best milestones
 - Turn-based combat with spells, items, status effects, bosses, and phase-two attacks
 - A purchasable mana-regeneration potion and Minor Mana Potion drops from hallway Rogue Arcanists
 - Monster exploration encounters and random rewards
@@ -135,14 +136,15 @@ Enter the number for the menu option you want and press Enter.
 6. **View Status** — Check your level, EXP, resources, inventory, spells, training, and boss progress.
 7. **Quit Game** — Exit and view the closing credits.
 8. **Save Game** — Save current progress in the manual slot.
-9. **Load Game** — Replace current progress with a manual or boss autosave.
+9. **Load Game** — Replace current progress with a manual, boss autosave, or tournament result.
 
 Manual saving is available in the main hall, not during battles. The manual
 save is stored as `lazerus_save.json` in the directory where you run the game;
 saving again overwrites it after confirmation. Boss victories also save to
-`lazerus_autosave.json`, without changing the manual slot. Choose **Load Game**
-in the main hall to restore either slot; if only the autosave exists, it is
-selected automatically. Quitting or losing a battle does not autosave.
+`lazerus_autosave.json`, without changing the manual slot. Completed tournament
+runs are saved separately. Choose **Load Game** to restore a slot; if only one
+exists, it is selected automatically. Outside the tournament, quitting or losing
+a battle does not autosave.
 
 The final boss is autosaved before the Endless Mode prompt. Loading that save
 offers the choice again. Achievements are saved with progress; older game saves
@@ -163,12 +165,22 @@ Boss progress remains available in **View Status**.
 
 After a successful load, the game welcomes you back using your saved name.
 
+## Tournament Mode
+
+After completing the campaign and entering Endless Ascendant Mode, choose **Enter Tournament** in the hall. Fight a mix of medium and difficult monsters, with tougher encounters every third and tenth round and enemy strength increasing every five rounds. Tournament opponents also scale upward with the apprentice's strongest damage spell and maximum HP. Each victory grants its normal EXP and gems. You can retire after any victory or continue; between rounds you recover 20% of maximum HP and mana (at least one point each). Items used and rewards earned carry over.
+
+Defeat ends the run and returns you safely to the hall with 1 HP. Your personal best is shown in **View Status** and saved with the rest of your progress when the run ends to the separate `lazerus_tournament_save.json` slot. An interrupted run is not saved until then. Reaching 10, 25, and 50 wins for the first time awards 100, 250, and 500 bonus gems respectively. These milestones also unlock optional Discord server roles.
+
 ## Discord Boss Roles
 
 If your Discord server runs the Lazerus boss bot, save your game and use
 `/claim-boss-roles` there to upload your manual or boss autosave JSON file. You'll receive one
 server role for each campaign boss defeated, including earlier bosses you
 haven't claimed yet. The final-boss autosave can be used immediately after winning.
+
+For tournament milestones, a server manager also runs `/setup-tournament-roles`;
+players can upload `lazerus_tournament_save.json` to `/claim-tournament-roles` to claim
+roles for 10, 25, and 50 wins. Older saves have a tournament best of zero.
 
 These are Discord **server roles**, not profile badges. Saves are editable, so
 roles are for fun rather than verified proof of victory. Your uploaded save is
