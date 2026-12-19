@@ -186,7 +186,7 @@ def run(name):
 
 def verify():
     repository = api("")
-    require(repository.get("permissions", {}).get("push"), "The workflow token cannot write repository contents.")
+    require(repository["full_name"] == REPOSITORY, "The workflow is accessing the wrong repository.")
     for name, config in RELEASES.items():
         pr = approved_pr(config)
         require(pr["state"] == "open" and pr["base"]["ref"] == config["original_base"],

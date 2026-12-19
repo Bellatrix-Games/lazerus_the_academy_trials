@@ -30,7 +30,7 @@ class FakeGitHub:
     def __call__(self, path, method="GET", data=None, missing_ok=False):
         self.calls.append((path, method, data))
         if path == "":
-            return {"permissions": {"push": True}}
+            return {"full_name": scheduler.REPOSITORY}
         if path.startswith("/pulls/"):
             number = int(path.split("/")[2])
             if path.endswith("/merge"):
