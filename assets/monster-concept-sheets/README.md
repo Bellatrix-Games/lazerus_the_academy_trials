@@ -16,3 +16,6 @@ cuts, five scene illustrations, the Lazerus portrait, and books-and-potion art.
 Original crops, the source board, and labelled previews are included alongside
 approximate transparent cuts. The checklist, notes, roaming monsters, and
 training target are not included as extracted pieces.
+
+Original generated Lazerus Academy environments and boss-battle concepts are
+available in [academy-concepts](../academy-concepts/README.md).
