@@ -23,11 +23,16 @@ animation anchor.
 `characters/` contains separate generated full-body concepts for Lazerus and
 two exploratory apprentice designs, based on the supplied Concept 2 board.
 The dark-haired apprentice is the base reference; the silver-haired image is
-an alternate concept, not a hair-only variant or a playable customization.
-For now, only apprentice hair color is customizable; the rest of the design
-should remain consistent. These are single still images with alpha, not
-turnarounds, animation frames, or production-aligned sprites. Their originality
-and release rights have not been independently verified.
+an alternate concept, not a playable variant.
+
+`characters/apprentice-variants/` contains twelve still concepts combining
+black, brown, blond, silver, red, or blue hair with dark or light robes. Each
+uses the dark-robe concept's alpha channel so the background is transparent.
+The light robe is a generated edit, and its silhouette can differ slightly
+from the shared alpha mask; inspect the edges before use. The PNGs are flat,
+not independent hair and robe layers, and do not implement customization in
+the game. These are not animation frames or production-aligned sprites.
+Originality and release rights have not been independently verified.
 
 These are visual concepts for further art and animation work, not integrated
 game assets. Movable HP and MP overlays still need to be designed and
