@@ -20,6 +20,12 @@ edge artifacts or reach the canvas edge; inspect and clean their transparency
 before production use. They have not been standardized to a common canvas or
 animation anchor.
 
+`characters/` contains separate generated full-body concepts for Lazerus and
+two apprentice appearances, based on the supplied Concept 2 board. They are
+single still images with alpha, not turnarounds, animation frames, or
+production-aligned sprites. Their originality and release rights have not been
+independently verified.
+
 These are visual concepts for further art and animation work, not integrated
 game assets. Movable HP and MP overlays still need to be designed and
 implemented separately.
