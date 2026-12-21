@@ -21,18 +21,17 @@ before production use. They have not been standardized to a common canvas or
 animation anchor.
 
 `characters/` contains separate generated full-body concepts for Lazerus and
-two exploratory apprentice designs, based on the supplied Concept 2 board.
-The dark-haired apprentice is the base reference; the silver-haired image is
-an alternate concept, not a playable variant.
+two apprentice character designs, based on the supplied Concept 2 board.
 
-`characters/apprentice-variants/` contains twelve still concepts combining
-black, brown, blond, silver, red, or blue hair with dark or light robes. Each
-uses the dark-robe concept's alpha channel so the background is transparent.
-The light robe is a generated edit, and its silhouette can differ slightly
-from the shared alpha mask; inspect the edges before use. The PNGs are flat,
-not independent hair and robe layers, and do not implement customization in
-the game. These are not animation frames or production-aligned sprites.
-Originality and release rights have not been independently verified.
+`characters/apprentice-variants/` contains boy and girl sets, each with
+twelve still concepts combining black, brown, blond, silver, red, or blue
+hair with dark or light robes. Each set uses its dark-robe concept's alpha
+channel so the background is transparent. The light robes are generated
+edits, and their silhouettes can differ slightly from the shared alpha masks;
+inspect the edges before use. The PNGs are flat, not independent hair and
+robe layers, and do not implement customization in the game. These are not
+animation frames or production-aligned sprites. Originality and release
+rights have not been independently verified.
 
 These are visual concepts for further art and animation work, not integrated
 game assets. Movable HP and MP overlays still need to be designed and
