@@ -1,0 +1,898 @@
+{
+  "source": "Lazerus_Concept_4.jpg",
+  "source_size": [
+    1536,
+    1024
+  ],
+  "purpose": "reference extraction, not production animation frames",
+  "excluded": [
+    "roaming monsters",
+    "training target",
+    "animation checklist",
+    "notes and next steps",
+    "full section panels",
+    "full title header"
+  ],
+  "transparent_padding": 24,
+  "region_tolerance": 65,
+  "regions": [
+    {
+      "group": "lazerus/core_actions",
+      "name": "idle",
+      "box": [
+        20,
+        316,
+        86,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/idle_01.png",
+        "transparent_estimates/lazerus/core_actions/idle_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "walk",
+      "box": [
+        86,
+        316,
+        151,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/walk_01.png",
+        "transparent_estimates/lazerus/core_actions/walk_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "cast_start",
+      "box": [
+        151,
+        316,
+        216,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/cast_start_01.png",
+        "transparent_estimates/lazerus/core_actions/cast_start_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "cast_release",
+      "box": [
+        216,
+        316,
+        281,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/cast_release_01.png",
+        "transparent_estimates/lazerus/core_actions/cast_release_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "cast_recover",
+      "box": [
+        281,
+        316,
+        346,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/cast_recover_01.png",
+        "transparent_estimates/lazerus/core_actions/cast_recover_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "take_damage",
+      "box": [
+        346,
+        303,
+        411,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/take_damage_01.png",
+        "transparent_estimates/lazerus/core_actions/take_damage_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "defeat",
+      "box": [
+        411,
+        316,
+        484,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/defeat_01.png",
+        "transparent_estimates/lazerus/core_actions/defeat_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/core_actions",
+      "name": "victory",
+      "box": [
+        463,
+        306,
+        548,
+        416
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/core_actions/victory_01.png",
+        "transparent_estimates/lazerus/core_actions/victory_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "neutral",
+      "box": [
+        20,
+        505,
+        86,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/neutral_01.png",
+        "transparent_estimates/lazerus/expressions/neutral_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "confident",
+      "box": [
+        86,
+        505,
+        151,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/confident_01.png",
+        "transparent_estimates/lazerus/expressions/confident_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "surprised",
+      "box": [
+        151,
+        505,
+        216,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/surprised_01.png",
+        "transparent_estimates/lazerus/expressions/surprised_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "triumphant",
+      "box": [
+        216,
+        505,
+        281,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/triumphant_01.png",
+        "transparent_estimates/lazerus/expressions/triumphant_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "worried",
+      "box": [
+        281,
+        505,
+        346,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/worried_01.png",
+        "transparent_estimates/lazerus/expressions/worried_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "exasperated",
+      "box": [
+        346,
+        505,
+        411,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/exasperated_01.png",
+        "transparent_estimates/lazerus/expressions/exasperated_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "determined",
+      "box": [
+        411,
+        505,
+        476,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/determined_01.png",
+        "transparent_estimates/lazerus/expressions/determined_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/expressions",
+      "name": "blissful",
+      "box": [
+        476,
+        505,
+        548,
+        591
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/expressions/blissful_01.png",
+        "transparent_estimates/lazerus/expressions/blissful_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/specializations",
+      "name": "pyromancer",
+      "box": [
+        15,
+        668,
+        126,
+        780
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/specializations/pyromancer_01.png",
+        "transparent_estimates/lazerus/specializations/pyromancer_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/specializations",
+      "name": "cryomancer",
+      "box": [
+        126,
+        668,
+        231,
+        780
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/specializations/cryomancer_01.png",
+        "transparent_estimates/lazerus/specializations/cryomancer_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/specializations",
+      "name": "arcanist",
+      "box": [
+        231,
+        668,
+        337,
+        780
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/specializations/arcanist_01.png",
+        "transparent_estimates/lazerus/specializations/arcanist_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/reactions",
+      "name": "achievement",
+      "box": [
+        344,
+        668,
+        449,
+        777
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/reactions/achievement_01.png",
+        "transparent_estimates/lazerus/reactions/achievement_01.png"
+      ]
+    },
+    {
+      "group": "lazerus/reactions",
+      "name": "critical_hit",
+      "box": [
+        449,
+        668,
+        550,
+        777
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/lazerus/reactions/critical_hit_01.png",
+        "transparent_estimates/lazerus/reactions/critical_hit_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "shadow_lord",
+      "box": [
+        575,
+        395,
+        650,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/shadow_lord_01.png",
+        "transparent_estimates/monsters/campaign_bosses/shadow_lord_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "ashen_knight",
+      "box": [
+        650,
+        395,
+        721,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/ashen_knight_01.png",
+        "transparent_estimates/monsters/campaign_bosses/ashen_knight_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "frostfang_the_eternal",
+      "box": [
+        721,
+        395,
+        795,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/frostfang_the_eternal_01.png",
+        "transparent_estimates/monsters/campaign_bosses/frostfang_the_eternal_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "crystal_tyrant",
+      "box": [
+        795,
+        395,
+        867,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/crystal_tyrant_01.png",
+        "transparent_estimates/monsters/campaign_bosses/crystal_tyrant_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "dread_alchemist",
+      "box": [
+        867,
+        395,
+        940,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/dread_alchemist_01.png",
+        "transparent_estimates/monsters/campaign_bosses/dread_alchemist_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "stormbound_king",
+      "box": [
+        940,
+        395,
+        1013,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/stormbound_king_01.png",
+        "transparent_estimates/monsters/campaign_bosses/stormbound_king_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "abyssal_warden",
+      "box": [
+        1013,
+        395,
+        1083,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/abyssal_warden_01.png",
+        "transparent_estimates/monsters/campaign_bosses/abyssal_warden_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "lich_sovereign",
+      "box": [
+        1083,
+        395,
+        1155,
+        474
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/lich_sovereign_01.png",
+        "transparent_estimates/monsters/campaign_bosses/lich_sovereign_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "academys_first_mage",
+      "box": [
+        575,
+        503,
+        655,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/academys_first_mage_01.png",
+        "transparent_estimates/monsters/campaign_bosses/academys_first_mage_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "void_matriarch",
+      "box": [
+        655,
+        503,
+        742,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/void_matriarch_01.png",
+        "transparent_estimates/monsters/campaign_bosses/void_matriarch_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "iron_colossus",
+      "box": [
+        742,
+        503,
+        822,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/iron_colossus_01.png",
+        "transparent_estimates/monsters/campaign_bosses/iron_colossus_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "thorned_queen",
+      "box": [
+        822,
+        503,
+        901,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/thorned_queen_01.png",
+        "transparent_estimates/monsters/campaign_bosses/thorned_queen_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "eclipsed_twin",
+      "box": [
+        901,
+        503,
+        985,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/eclipsed_twin_01.png",
+        "transparent_estimates/monsters/campaign_bosses/eclipsed_twin_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "primordial_dragon",
+      "box": [
+        985,
+        503,
+        1070,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/primordial_dragon_01.png",
+        "transparent_estimates/monsters/campaign_bosses/primordial_dragon_01.png"
+      ]
+    },
+    {
+      "group": "monsters/campaign_bosses",
+      "name": "celestial_devourer",
+      "box": [
+        1070,
+        503,
+        1155,
+        575
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/campaign_bosses/celestial_devourer_01.png",
+        "transparent_estimates/monsters/campaign_bosses/celestial_devourer_01.png"
+      ]
+    },
+    {
+      "group": "monsters/other",
+      "name": "shadow_lord_ascendant",
+      "box": [
+        1167,
+        243,
+        1288,
+        350
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/other/shadow_lord_ascendant_01.png",
+        "transparent_estimates/monsters/other/shadow_lord_ascendant_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "phase_1",
+      "box": [
+        575,
+        661,
+        670,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/phase_1_01.png",
+        "transparent_estimates/monsters/boss_variations/phase_1_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "phase_2",
+      "box": [
+        670,
+        661,
+        775,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/phase_2_01.png",
+        "transparent_estimates/monsters/boss_variations/phase_2_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "burning",
+      "box": [
+        775,
+        661,
+        875,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/burning_01.png",
+        "transparent_estimates/monsters/boss_variations/burning_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "crushing_heavy",
+      "box": [
+        875,
+        661,
+        980,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/crushing_heavy_01.png",
+        "transparent_estimates/monsters/boss_variations/crushing_heavy_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "freezing",
+      "box": [
+        980,
+        661,
+        1080,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/freezing_01.png",
+        "transparent_estimates/monsters/boss_variations/freezing_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "mana_draining",
+      "box": [
+        1080,
+        661,
+        1180,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/mana_draining_01.png",
+        "transparent_estimates/monsters/boss_variations/mana_draining_01.png"
+      ]
+    },
+    {
+      "group": "monsters/boss_variations",
+      "name": "ascendant_progression",
+      "box": [
+        1180,
+        661,
+        1290,
+        738
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/boss_variations/ascendant_progression_01.png",
+        "transparent_estimates/monsters/boss_variations/ascendant_progression_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "idle",
+      "box": [
+        575,
+        840,
+        649,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/idle_01.png",
+        "transparent_estimates/monsters/animation_set/idle_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "move",
+      "box": [
+        649,
+        840,
+        732,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/move_01.png",
+        "transparent_estimates/monsters/animation_set/move_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "telegraph",
+      "box": [
+        732,
+        840,
+        813,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/telegraph_01.png",
+        "transparent_estimates/monsters/animation_set/telegraph_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "attack",
+      "box": [
+        813,
+        840,
+        917,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/attack_01.png",
+        "transparent_estimates/monsters/animation_set/attack_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "hit",
+      "box": [
+        917,
+        840,
+        1002,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/hit_01.png",
+        "transparent_estimates/monsters/animation_set/hit_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "special",
+      "box": [
+        1002,
+        840,
+        1097,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/special_01.png",
+        "transparent_estimates/monsters/animation_set/special_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "phase_change",
+      "box": [
+        1097,
+        840,
+        1196,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/phase_change_01.png",
+        "transparent_estimates/monsters/animation_set/phase_change_01.png"
+      ]
+    },
+    {
+      "group": "monsters/animation_set",
+      "name": "defeat",
+      "box": [
+        1196,
+        840,
+        1294,
+        930
+      ],
+      "kind": "reference",
+      "files": [
+        "original_crops/monsters/animation_set/defeat_01.png",
+        "transparent_estimates/monsters/animation_set/defeat_01.png"
+      ]
+    },
+    {
+      "group": "scene_panels",
+      "name": "introduction",
+      "box": [
+        20,
+        866,
+        132,
+        957
+      ],
+      "kind": "panel",
+      "files": [
+        "scene_panels/introduction_01.png"
+      ]
+    },
+    {
+      "group": "scene_panels",
+      "name": "name_entry",
+      "box": [
+        132,
+        866,
+        239,
+        957
+      ],
+      "kind": "panel",
+      "files": [
+        "scene_panels/name_entry_01.png"
+      ]
+    },
+    {
+      "group": "scene_panels",
+      "name": "level_up",
+      "box": [
+        239,
+        866,
+        346,
+        957
+      ],
+      "kind": "panel",
+      "files": [
+        "scene_panels/level_up_01.png"
+      ]
+    },
+    {
+      "group": "scene_panels",
+      "name": "rest",
+      "box": [
+        346,
+        866,
+        444,
+        957
+      ],
+      "kind": "panel",
+      "files": [
+        "scene_panels/rest_01.png"
+      ]
+    },
+    {
+      "group": "scene_panels",
+      "name": "victory",
+      "box": [
+        444,
+        866,
+        548,
+        957
+      ],
+      "kind": "panel",
+      "files": [
+        "scene_panels/victory_01.png"
+      ]
+    },
+    {
+      "group": "board_panels",
+      "name": "books_and_potion",
+      "box": [
+        1303,
+        737,
+        1536,
+        1024
+      ],
+      "kind": "panel",
+      "files": [
+        "board_panels/books_and_potion_01.png"
+      ]
+    },
+    {
+      "group": "board_art",
+      "name": "lazerus_portrait",
+      "box": [
+        66,
+        0,
+        310,
+        183
+      ],
+      "kind": "panel",
+      "files": [
+        "board_art/lazerus_portrait_01.png"
+      ]
+    }
+  ]
+}
