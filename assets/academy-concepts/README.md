@@ -21,10 +21,13 @@ before production use. They have not been standardized to a common canvas or
 animation anchor.
 
 `characters/` contains separate generated full-body concepts for Lazerus and
-two apprentice appearances, based on the supplied Concept 2 board. They are
-single still images with alpha, not turnarounds, animation frames, or
-production-aligned sprites. Their originality and release rights have not been
-independently verified.
+two exploratory apprentice designs, based on the supplied Concept 2 board.
+The dark-haired apprentice is the base reference; the silver-haired image is
+an alternate concept, not a hair-only variant or a playable customization.
+For now, only apprentice hair color is customizable; the rest of the design
+should remain consistent. These are single still images with alpha, not
+turnarounds, animation frames, or production-aligned sprites. Their originality
+and release rights have not been independently verified.
 
 These are visual concepts for further art and animation work, not integrated
 game assets. Movable HP and MP overlays still need to be designed and
