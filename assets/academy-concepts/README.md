@@ -12,6 +12,14 @@ These are flattened reference illustrations, not separate characters, visual
 effects, or animation frames. The remaining ten boss concepts have not been
 generated. Roaming monsters and the training target are excluded.
 
+`props/` contains individual spellbook, purple potion, soul vial, robe, and
+relic-ring concepts. `spell-effects/` contains separate sigil, bolt, light
+column, crystal burst, and spectral-skull concepts. Each is a single generated
+still image with an alpha channel, not an animation. Some effects have visible
+edge artifacts or reach the canvas edge; inspect and clean their transparency
+before production use. They have not been standardized to a common canvas or
+animation anchor.
+
 These are visual concepts for further art and animation work, not integrated
 game assets. Movable HP and MP overlays still need to be designed and
 implemented separately.
