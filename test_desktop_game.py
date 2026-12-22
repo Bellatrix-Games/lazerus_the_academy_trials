@@ -110,6 +110,7 @@ class DesktopGameTests(unittest.TestCase):
         self.assertEqual(enemy_asset_name("Veteran Grimoire Gremlin"), "Grimoire Gremlin")
         self.assertEqual(enemy_asset_name("Champion Rogue Arcanist"), "Rogue Arcanist")
         self.assertEqual(enemy_asset_name("Shadow Lord"), "Shadow Lord")
+        self.assertEqual(enemy_asset_name("Shadow Lord Ascendant 3"), "Shadow Lord")
 
     def test_updated_combat_hooks_accept_critical_hits_and_phase_warnings(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
@@ -166,8 +167,25 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("tutorial")
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")
+                    self.assertEqual([number for number, _ in desktop._visible_options()],
+                                     ["1", "2", "3", "4", "5"])
+                    desktop._handle_event(pygame.event.Event(pygame.VIDEORESIZE, w=1100, h=720))
+                    desktop._draw()
+                    next_button = desktop._option_page_rect("next")
+                    self.assertFalse(next_button.colliderect(desktop._input_rect()))
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=next_button.center,
+                    ))
+                    self.assertEqual([number for number, _ in desktop._visible_options()],
+                                     ["6", "7", "8", "9"])
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_PAGEUP, unicode=""))
+                    self.assertEqual(desktop.option_page, 0)
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_PAGEDOWN, unicode=""))
+                    self.assertEqual([number for number, _ in desktop._visible_options()],
+                                     ["6", "7", "8", "9"])
                     desktop._submit("8")
                     wait_for_prompt("Choose an option")
+                    self.assertEqual(desktop.option_page, 0)
                     self.assertEqual(json.loads(save.read_text(encoding="utf-8"))["player"]["name"], "Rory")
                     desktop._submit("9")
                     wait_for_prompt("Load the save")

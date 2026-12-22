@@ -138,6 +138,8 @@ The desktop version uses the same gameplay and saves as the terminal version;
 save files are stored in the folder from which you run the game. Click choices
 or type them and press Enter. Click the Apprentice button to switch between two
 designs, press Space to skip an animation, or F2 to toggle reduced motion.
+For menus with more than five choices, use Previous/Next or Page Up/Page Down
+to see the remaining choices; typing a choice number also works.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full

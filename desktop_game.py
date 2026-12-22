@@ -181,6 +181,8 @@ def asset_slug(name):
 
 
 def enemy_asset_name(name):
+    if re.fullmatch(r"Shadow Lord Ascendant [1-9]\d*", name):
+        return "Shadow Lord"
     return re.sub(r"^(?:Veteran|Elite|Champion) ", "", name)
 
 
@@ -271,6 +273,7 @@ class AnimatedDesktopGame:
         self.bridge = GameBridge()
         self.messages = []
         self.options = []
+        self.option_page = 0
         self.prompt = None
         self.prompt_animation_started = 0.0
         self.input_text = ""
@@ -470,6 +473,7 @@ class AnimatedDesktopGame:
         request = self.prompt
         self.prompt = None
         self.options.clear()
+        self.option_page = 0
         self.input_text = ""
         self.bridge.answer(request, value)
 
@@ -496,6 +500,13 @@ class AnimatedDesktopGame:
             if self._appearance_button_rect().collidepoint(event.pos):
                 self.apprentice_style = "B" if self.apprentice_style == "A" else "A"
             elif self.prompt is not None:
+                if len(self.options) > 5 and not self._is_yes_no_prompt():
+                    if self._option_page_rect("previous").collidepoint(event.pos):
+                        self._change_option_page(-1)
+                        return True
+                    if self._option_page_rect("next").collidepoint(event.pos):
+                        self._change_option_page(1)
+                        return True
                 for index, option in enumerate(self._visible_options()):
                     rect = self._option_rect(index)
                     if rect.collidepoint(event.pos):
@@ -506,6 +517,10 @@ class AnimatedDesktopGame:
         elif event.type == pygame.KEYDOWN and self.prompt is not None:
             if event.key == pygame.K_F2:
                 self._toggle_reduced_motion()
+            elif event.key == pygame.K_PAGEUP:
+                self._change_option_page(-1)
+            elif event.key == pygame.K_PAGEDOWN:
+                self._change_option_page(1)
             elif event.key == pygame.K_SPACE and self.active_animation:
                 self.active_animation.set()
                 self.active_animation = None
@@ -529,10 +544,26 @@ class AnimatedDesktopGame:
                 self._toggle_reduced_motion()
         return True
 
+    def _is_yes_no_prompt(self):
+        return bool(self.prompt and re.search(r"\byes/no\b", self.prompt.prompt, re.IGNORECASE))
+
     def _visible_options(self):
-        if self.prompt and re.search(r"\byes/no\b", self.prompt.prompt, re.IGNORECASE):
+        if self._is_yes_no_prompt():
             return [("yes", "Yes"), ("no", "No")]
-        return self.options[-5:]
+        start = self.option_page * 5
+        return self.options[start:start + 5]
+
+    def _change_option_page(self, direction):
+        if self._is_yes_no_prompt():
+            return
+        last_page = max(0, (len(self.options) - 1) // 5)
+        self.option_page = max(0, min(last_page, self.option_page + direction))
+
+    def _option_page_rect(self, direction):
+        x = self.screen.get_width() - 462
+        if direction == "next":
+            x += 350
+        return pygame.Rect(x, 568 + self._prompt_offset(), 94, 26)
 
     def _option_rect(self, index):
         width = self.screen.get_width()
@@ -765,6 +796,18 @@ class AnimatedDesktopGame:
         if self.prompt:
             for index, option in enumerate(self._visible_options()):
                 self._draw_option_button(index, option)
+            if len(self.options) > 5 and not self._is_yes_no_prompt():
+                for direction, label in (("previous", "Previous"), ("next", "Next")):
+                    rect = self._option_page_rect(direction)
+                    pygame.draw.rect(self.screen, COLORS["panel_edge"], rect, border_radius=7)
+                    self._draw_text(label, (rect.x + 10, rect.y + 4), self.small_font, COLORS["white"])
+                count = (len(self.options) + 4) // 5
+                self._draw_text(
+                    f"Page {self.option_page + 1}/{count} (PgUp/PgDn)",
+                    (right.x + 130, 574 + self._prompt_offset()),
+                    self.small_font,
+                    COLORS["ink"],
+                )
             prompt_rect = pygame.Rect(
                 right.x + 18,
                 right.bottom - 100 + self._prompt_offset(),
