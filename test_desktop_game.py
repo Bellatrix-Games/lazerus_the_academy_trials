@@ -19,11 +19,13 @@ if HAS_PYGAME:
         AnimatedDesktopGame,
         GameBridge,
         GameWindowClosed,
+        InputRequest,
         OutputStream,
         asset_slug,
         enemy_asset_name,
         parse_inline_options,
         parse_option,
+        wrap_text,
     )
 
 
@@ -88,6 +90,25 @@ class DesktopGameTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(errors, ["closed"])
 
+    def test_closing_bridge_unblocks_dialogue(self):
+        bridge = GameBridge()
+        errors = []
+
+        def wait_for_dialogue():
+            try:
+                bridge.say("Lazerus", "Hello.")
+            except GameWindowClosed:
+                errors.append("closed")
+
+        worker = threading.Thread(target=wait_for_dialogue)
+        worker.start()
+        kind, request = bridge.events.get(timeout=1)
+        self.assertEqual((kind, request.speaker, request.prompt), ("dialogue", "Lazerus", "Hello."))
+        bridge.close()
+        worker.join(timeout=1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, ["closed"])
+
     def test_closing_bridge_unblocks_active_animation(self):
         bridge = GameBridge()
         completed = []
@@ -145,6 +166,7 @@ class DesktopGameTests(unittest.TestCase):
                 worker.join(timeout=2)
 
     def test_desktop_game_start_save_and_load(self):
+        intro = [beat for section in game.LAZERUS_INTRO for beat in section]
         with tempfile.TemporaryDirectory() as directory:
             save = Path(directory) / "save.json"
             autosave = Path(directory) / "autosave.json"
@@ -159,13 +181,51 @@ class DesktopGameTests(unittest.TestCase):
                             desktop._consume_events()
                             if desktop.error:
                                 self.fail(desktop.error)
+                            if desktop.dialogue:
+                                desktop._advance_dialogue()
+                                continue
                             if desktop.prompt:
                                 self.assertIn(text, desktop.prompt.prompt)
                                 return
                             time.sleep(0.01)
                         self.fail(f"Timed out waiting for {text}")
 
-                    wait_for_prompt("your name")
+                    for index, expected in enumerate(intro + ["You'll help me, apprentice. First, what's your name?"]):
+                        deadline = time.monotonic() + 5
+                        while time.monotonic() < deadline:
+                            desktop._consume_events()
+                            if desktop.dialogue:
+                                break
+                            time.sleep(0.01)
+                        self.assertIsNotNone(desktop.dialogue)
+                        self.assertEqual(desktop.dialogue.prompt, expected)
+                        self.assertIsNone(desktop.prompt)
+                        desktop._draw()
+                        if index % 2:
+                            desktop._handle_event(pygame.event.Event(
+                                pygame.MOUSEBUTTONDOWN, button=1, pos=(50, 50),
+                            ))
+                        else:
+                            desktop._handle_event(pygame.event.Event(
+                                pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r",
+                            ))
+
+                    wait_for_prompt("apprentice's name")
+                    width = desktop._dialogue_rect().width - 156
+                    long_word = "x" * 200
+                    wrapped = wrap_text(long_word, desktop.font, width)
+                    self.assertEqual("".join(wrapped), long_word)
+                    self.assertTrue(all(desktop.font.size(line)[0] <= width for line in wrapped))
+                    desktop.dialogue = InputRequest("Long dialogue " * 80, "Lazerus")
+                    pages = desktop._dialogue_pages()
+                    self.assertGreater(len(pages), 1)
+                    for _ in pages[:-1]:
+                        desktop._advance_dialogue()
+                        self.assertIsNotNone(desktop.dialogue)
+                    request = desktop.dialogue
+                    desktop._advance_dialogue()
+                    self.assertTrue(request.ready.is_set())
+                    self.assertIsNone(desktop.dialogue)
                     desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r, unicode="r"))
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
@@ -237,6 +297,8 @@ class DesktopGameTests(unittest.TestCase):
                     event = desktop.bridge.events.get(timeout=5)
                     if event[0] == "prompt":
                         desktop.bridge.answer(event[1], "2")
+                    elif event[0] == "dialogue":
+                        desktop.bridge.answer(event[1], "")
                     elif event[0] == "animation":
                         animations.append(event[1:3])
                         event[3].set()
@@ -265,6 +327,18 @@ class DesktopGameTests(unittest.TestCase):
         desktop._add_message("A Veteran Grimoire Gremlin (Level 5) appears!")
         self.assertEqual(desktop.enemy_name, "Veteran Grimoire Gremlin")
         self.assertEqual(desktop.scene_name, "exploration")
+
+    def test_combat_resource_lines_update_hud_without_duplicate_journal_bars(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.messages = []
+        desktop.enemy_name = ""
+        desktop.enemy_hp = desktop.enemy_max_hp = 0
+        desktop._add_message("Player HP: [████] 8/10")
+        desktop._add_message("Player Mana: [████] 7/10")
+        desktop._add_message("Shadow Lord HP: [████] 29/40")
+        self.assertEqual(desktop.messages, [])
+        self.assertEqual((desktop.enemy_name, desktop.enemy_hp, desktop.enemy_max_hp),
+                         ("Shadow Lord", 29, 40))
 
 
 if __name__ == "__main__":
