@@ -101,7 +101,7 @@ async def setup_boss_roles(interaction: discord.Interaction):
 
 
 @app_commands.command(name="claim-boss-roles", description="Claim boss roles using your saved game.")
-@app_commands.describe(save="Upload your lazerus_save.json file")
+@app_commands.describe(save="Upload your manual or boss autosave JSON file")
 @app_commands.guild_only()
 async def claim_boss_roles(interaction: discord.Interaction, save: discord.Attachment):
     await interaction.response.defer(ephemeral=True, thinking=True)

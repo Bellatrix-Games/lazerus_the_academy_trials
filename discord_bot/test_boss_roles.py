@@ -44,7 +44,8 @@ class BossRoleTests(unittest.IsolatedAsyncioTestCase):
         )
 
     def test_valid_saves_and_bad_input(self):
-        for count, endless, expected in ((0, False, 0), (3, False, 3), (15, True, 15), (30, True, 15)):
+        for count, endless, expected in ((0, False, 0), (3, False, 3), (15, False, 15),
+                                         (15, True, 15), (30, True, 15)):
             self.assertEqual(boss_roles.completed_bosses(self.save(count, endless)), expected)
         for content in (b"not json", b"\xff", b"{}", b"x" * (boss_roles.MAX_SAVE_BYTES + 1)):
             with self.assertRaises(ValueError):
