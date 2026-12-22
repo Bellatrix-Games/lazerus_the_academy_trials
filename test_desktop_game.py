@@ -600,7 +600,8 @@ class DesktopGameTests(unittest.TestCase):
                 game.main_hall()
 
         with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
-             patch.object(game, "start_game", gameplay):
+             patch.object(game, "start_game", gameplay), \
+             patch.object(game.random, "random", return_value=0.9):
             desktop = AnimatedDesktopGame()
             try:
                 deadline = time.monotonic() + 10
