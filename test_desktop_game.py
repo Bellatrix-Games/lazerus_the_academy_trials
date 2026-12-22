@@ -1,0 +1,241 @@
+import importlib.util
+import json
+import os
+import queue
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import lazerus_the_academy_trials as game
+
+HAS_PYGAME = importlib.util.find_spec("pygame") is not None
+if HAS_PYGAME:
+    import pygame
+    from desktop_game import (
+        Animation,
+        AnimatedDesktopGame,
+        GameBridge,
+        GameWindowClosed,
+        OutputStream,
+        asset_slug,
+        enemy_asset_name,
+        parse_option,
+    )
+
+
+@unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
+class DesktopGameTests(unittest.TestCase):
+    def test_game_output_is_queued_without_redirecting_process_stdout(self):
+        bridge = GameBridge()
+        output = OutputStream(bridge)
+        output.print("first")
+        output.print("second", end="")
+        output.flush()
+        self.assertEqual(bridge.events.get_nowait(), ("text", "first"))
+        self.assertEqual(bridge.events.get_nowait(), ("text", "second"))
+
+    def test_animation_progress_is_clamped(self):
+        animation = Animation()
+        animation.play("cast", 1)
+        self.assertGreaterEqual(animation.progress(animation.started - 0.1), 0)
+        self.assertLessEqual(animation.progress(animation.started + 2), 1)
+        self.assertTrue(animation.is_finished(animation.started + 2))
+        animation.update(animation.started + 2)
+        self.assertEqual(animation.name, "idle")
+
+    def test_game_bridge_delivers_prompt_response(self):
+        bridge = GameBridge()
+        response = []
+        worker = threading.Thread(target=lambda: response.append(bridge.ask("Choose an option")))
+        worker.start()
+        kind, request = bridge.events.get(timeout=1)
+        self.assertEqual((kind, request.prompt), ("prompt", "Choose an option"))
+        bridge.answer(request, "2")
+        worker.join(timeout=1)
+        self.assertEqual(response, ["2"])
+
+    def test_game_bridge_waits_for_animation_completion(self):
+        bridge = GameBridge()
+        completed = []
+        worker = threading.Thread(target=lambda: (bridge.animate("cast", spell="Spark"), completed.append(True)))
+        worker.start()
+        event = bridge.events.get(timeout=1)
+        self.assertEqual(event[:3], ("animation", "cast", {"spell": "Spark"}))
+        self.assertTrue(worker.is_alive())
+        event[3].set()
+        worker.join(timeout=1)
+        self.assertEqual(completed, [True])
+
+    def test_closing_bridge_unblocks_waiting_prompt(self):
+        bridge = GameBridge()
+        errors = []
+
+        def wait_for_input():
+            try:
+                bridge.ask("Choose an option")
+            except GameWindowClosed:
+                errors.append("closed")
+
+        worker = threading.Thread(target=wait_for_input)
+        worker.start()
+        bridge.events.get(timeout=1)
+        bridge.close()
+        worker.join(timeout=1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, ["closed"])
+
+    def test_closing_bridge_unblocks_active_animation(self):
+        bridge = GameBridge()
+        completed = []
+        worker = threading.Thread(target=lambda: (bridge.animate("cast"), completed.append(True)))
+        worker.start()
+        bridge.events.get(timeout=1)
+        bridge.close()
+        worker.join(timeout=1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(completed, [True])
+
+    def test_menu_option_parser_ignores_non_options(self):
+        self.assertEqual(parse_option(" 2. Attack"), ("2", "Attack"))
+        self.assertEqual(parse_option("Player HP: 10/10"), None)
+
+    def test_art_asset_slug_matches_campaign_boss_filenames(self):
+        self.assertEqual(asset_slug("The Academy's First Mage"), "the_academy_s_first_mage")
+        self.assertEqual(asset_slug("Soul-Vat Skeleton"), "soul_vat_skeleton")
+
+    def test_ranked_encounters_use_base_monster_art(self):
+        self.assertEqual(enemy_asset_name("Veteran Grimoire Gremlin"), "Grimoire Gremlin")
+        self.assertEqual(enemy_asset_name("Champion Rogue Arcanist"), "Rogue Arcanist")
+        self.assertEqual(enemy_asset_name("Shadow Lord"), "Shadow Lord")
+
+    def test_updated_combat_hooks_accept_critical_hits_and_phase_warnings(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.bridge = GameBridge()
+        desktop.error = None
+
+        def gameplay():
+            game.boss_warning("PHASE TWO")
+            game.hit_flash(3, critical=True)
+
+        with patch.object(game, "start_game", gameplay):
+            worker = threading.Thread(target=desktop._run_game)
+            worker.start()
+            try:
+                warning = desktop.bridge.events.get(timeout=2)
+                self.assertEqual(warning[:3], ("animation", "boss-warning", {"message": "PHASE TWO"}))
+                warning[3].set()
+                hit = desktop.bridge.events.get(timeout=2)
+                self.assertEqual(hit[:3], ("animation", "hit", {
+                    "amount": 3, "target": "enemy", "critical": True,
+                }))
+                hit[3].set()
+                worker.join(timeout=2)
+                self.assertFalse(worker.is_alive())
+                self.assertIsNone(desktop.error)
+            finally:
+                desktop.bridge.close()
+                worker.join(timeout=2)
+
+    def test_desktop_game_start_save_and_load(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save = Path(directory) / "save.json"
+            with patch.object(game, "SAVE_FILE", str(save)), patch.object(
+                game, "AUTOSAVE_FILE", str(Path(directory) / "autosave.json")
+            ), patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}):
+                desktop = AnimatedDesktopGame()
+                try:
+                    def wait_for_prompt(text):
+                        deadline = time.monotonic() + 5
+                        while time.monotonic() < deadline:
+                            desktop._consume_events()
+                            if desktop.error:
+                                self.fail(desktop.error)
+                            if desktop.prompt:
+                                self.assertIn(text, desktop.prompt.prompt)
+                                return
+                            time.sleep(0.01)
+                        self.fail(f"Timed out waiting for {text}")
+
+                    wait_for_prompt("your name")
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r, unicode="r"))
+                    self.assertEqual(desktop.input_text, "r")
+                    desktop._submit("Rory")
+                    wait_for_prompt("tutorial")
+                    desktop._submit("no")
+                    wait_for_prompt("Choose an option")
+                    desktop._submit("8")
+                    wait_for_prompt("Choose an option")
+                    self.assertEqual(json.loads(save.read_text(encoding="utf-8"))["player"]["name"], "Rory")
+                    desktop._submit("9")
+                    wait_for_prompt("Load the save")
+                    desktop._submit("yes")
+                    wait_for_prompt("Choose an option")
+                    self.assertTrue(any("Game loaded" in line for line in desktop.messages))
+                    desktop._submit("7")
+                    desktop.worker.join(timeout=2)
+                    desktop._consume_events()
+                    self.assertFalse(desktop.worker.is_alive())
+                    self.assertIsNone(desktop.error)
+                    desktop._draw()
+                finally:
+                    desktop.bridge.close()
+                    desktop.worker.join(timeout=2)
+                    pygame.quit()
+
+    def test_real_battle_runs_critical_and_phase_two_through_bridge(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.bridge = GameBridge()
+        desktop.error = None
+
+        def gameplay():
+            game.reset_game()
+            game.battle({"name": "Shadow Lord", "hp": 4, "atk": 1,
+                         "reward": 1, "special": "heavy"}, can_flee=False)
+
+        with patch.object(game, "start_game", gameplay), \
+             patch.object(game.random, "random", return_value=0.0), \
+             patch.object(game.random, "uniform", return_value=1.5), \
+             patch.object(game.random, "randint", return_value=1):
+            worker = threading.Thread(target=desktop._run_game)
+            worker.start()
+            animations = []
+            try:
+                while True:
+                    event = desktop.bridge.events.get(timeout=5)
+                    if event[0] == "prompt":
+                        desktop.bridge.answer(event[1], "2")
+                    elif event[0] == "animation":
+                        animations.append(event[1:3])
+                        event[3].set()
+                    elif event[0] == "finished":
+                        break
+                worker.join(timeout=2)
+                self.assertIsNone(desktop.error)
+                self.assertIn(("boss-warning", {"message": "PHASE TWO"}), animations)
+                self.assertTrue(any(name == "hit" and details["critical"]
+                                    for name, details in animations if name == "hit"))
+            except queue.Empty:
+                self.fail("Battle did not finish")
+            finally:
+                desktop.bridge.close()
+                worker.join(timeout=2)
+
+    def test_scaled_encounter_name_preserves_rank_without_level(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.messages = []
+        desktop.options = []
+        desktop.enemy_name = ""
+        desktop.enemy_clear_at = 0
+        desktop.is_boss_encounter = False
+        desktop.scene_name = "hall"
+        desktop.reduced_motion = True
+        desktop._add_message("A Veteran Grimoire Gremlin (Level 5) appears!")
+        self.assertEqual(desktop.enemy_name, "Veteran Grimoire Gremlin")
+        self.assertEqual(desktop.scene_name, "exploration")
+
+
+if __name__ == "__main__":
+    unittest.main()

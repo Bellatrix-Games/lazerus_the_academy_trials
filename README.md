@@ -50,7 +50,8 @@ preview shows the resulting stats before you decide to fight.
 - Python 3
 - A terminal or command prompt
 
-No third-party packages are required.
+No third-party packages are required for the terminal version. The optional
+desktop version requires Pygame.
 
 ## Download and Play
 
@@ -122,6 +123,26 @@ consoles automatically. If colors still do not appear, use Windows Terminal
 and check that the `NO_COLOR` environment variable is not set.
 After a combat choice, the game names the chosen action. Supported interactive
 terminals replace the numeric prompt with that message.
+
+### Optional Animated Desktop Version
+
+From the extracted game folder, install the desktop dependency and launch:
+
+```powershell
+py -m pip install -r .\requirements-desktop.txt
+py .\desktop_game.py
+```
+
+On macOS or Linux, use `python3` instead of `py` and forward slashes in paths.
+The desktop version uses the same gameplay and saves as the terminal version;
+save files are stored in the folder from which you run the game. Click choices
+or type them and press Enter. Click the Apprentice button to switch between two
+designs, press Space to skip an animation, or F2 to toggle reduced motion.
+
+The apprentice and Grimoire Gremlin use animation frames. The other seven
+roaming monsters and 15 bosses use portraits with simple motion, not full
+frame-by-frame animations. The desktop version is a playtest and still needs
+visual review and playtesting.
 
 ## How to Play
 

@@ -1,0 +1,804 @@
+import builtins
+import math
+import queue
+import re
+import sys
+import threading
+import time
+from pathlib import Path
+
+try:
+    import pygame
+except ImportError as error:
+    raise SystemExit(
+        "The animated desktop version needs Pygame. Install it with "
+        "`python -m pip install -r requirements-desktop.txt`."
+    ) from error
+
+import lazerus_the_academy_trials as game
+
+
+WIDTH, HEIGHT = 1280, 760
+FPS = 60
+COLORS = {
+    "background": (27, 15, 42),
+    "panel": (50, 29, 66),
+    "panel_edge": (150, 94, 174),
+    "parchment": (244, 220, 190),
+    "parchment_shadow": (195, 154, 132),
+    "ink": (49, 30, 55),
+    "violet": (169, 91, 255),
+    "violet_light": (225, 176, 255),
+    "gold": (238, 184, 91),
+    "hp": (210, 78, 93),
+    "mana": (85, 145, 224),
+    "white": (255, 246, 232),
+}
+
+
+class GameWindowClosed(Exception):
+    pass
+
+
+class InputRequest:
+    def __init__(self, prompt):
+        self.prompt = prompt
+        self.ready = threading.Event()
+        self.value = None
+
+
+class GameBridge:
+    """Thread-safe input, output, and animation events for the existing game."""
+
+    def __init__(self):
+        self.events = queue.Queue()
+        self._active_request = None
+        self._active_animation = None
+        self._request_lock = threading.Lock()
+        self._closed = False
+
+    def write_line(self, text):
+        for line in str(text).split("\n"):
+            self.events.put(("text", line))
+
+    def ask(self, prompt):
+        request = InputRequest(prompt)
+        with self._request_lock:
+            if self._closed:
+                raise GameWindowClosed
+            self._active_request = request
+        self.events.put(("prompt", request))
+        request.ready.wait()
+        if request.value is None:
+            raise GameWindowClosed
+        with self._request_lock:
+            self._active_request = None
+        return request.value
+
+    def animate(self, name, **details):
+        finished = threading.Event()
+        with self._request_lock:
+            if self._closed:
+                raise GameWindowClosed
+            self._active_animation = finished
+        self.events.put(("animation", name, details, finished))
+        finished.wait()
+        with self._request_lock:
+            self._active_animation = None
+
+    def answer(self, request, value):
+        request.value = value
+        request.ready.set()
+
+    def close(self):
+        with self._request_lock:
+            self._closed = True
+            request = self._active_request
+            animation = self._active_animation
+        if request is not None:
+            request.ready.set()
+        if animation is not None:
+            animation.set()
+
+
+class OutputStream:
+    def __init__(self, bridge):
+        self.bridge = bridge
+        self.buffer = ""
+
+    def write(self, text):
+        self.buffer += text
+        while "\n" in self.buffer:
+            line, self.buffer = self.buffer.split("\n", 1)
+            self.bridge.write_line(line)
+        return len(text)
+
+    def print(self, *values, sep=" ", end="\n", file=None, flush=False):
+        if file is not None and file is not sys.stdout:
+            builtins.print(*values, sep=sep, end=end, file=file, flush=flush)
+            return
+        self.write(sep.join(str(value) for value in values) + end)
+        if flush:
+            self.flush()
+
+    def flush(self):
+        if self.buffer:
+            self.bridge.write_line(self.buffer)
+            self.buffer = ""
+
+
+class Animation:
+    def __init__(self):
+        self.name = "idle"
+        self.started = time.monotonic()
+        self.duration = 0.0
+
+    def play(self, name, duration):
+        self.name = name
+        self.started = time.monotonic()
+        self.duration = duration
+
+    def progress(self, now=None):
+        if not self.duration:
+            return 0.0
+        now = time.monotonic() if now is None else now
+        return max(0.0, min(1.0, (now - self.started) / self.duration))
+
+    def is_finished(self, now=None):
+        return self.duration > 0 and self.progress(now) >= 1
+
+    def update(self, now=None):
+        if self.is_finished(now):
+            self.name = "idle"
+            self.duration = 0.0
+
+
+def parse_option(line):
+    match = re.match(r"^\s*(\d+)\.\s+(.+?)\s*$", line)
+    if not match:
+        return None
+    return match.group(1), match.group(2)
+
+
+def wrap_text(text, font, max_width):
+    words = str(text).split()
+    lines = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if current and font.size(candidate)[0] > max_width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines or [""]
+
+
+def asset_slug(name):
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def enemy_asset_name(name):
+    return re.sub(r"^(?:Veteran|Elite|Champion) ", "", name)
+
+
+class SpriteAtlas:
+    COLUMNS = 4
+    ROWS = 6
+
+    def __init__(self, path, row_names, display_size):
+        sheet = pygame.image.load(str(path)).convert_alpha()
+        frame_width = sheet.get_width() // self.COLUMNS
+        frame_height = sheet.get_height() // self.ROWS
+        if (sheet.get_width() % self.COLUMNS or sheet.get_height() % self.ROWS
+                or len(row_names) != self.ROWS):
+            raise ValueError(f"Invalid {self.COLUMNS}x{self.ROWS} animation atlas: {path}")
+        self.rows = {}
+        for row, name in enumerate(row_names):
+            frames = []
+            for column in range(self.COLUMNS):
+                source = pygame.Rect(
+                    column * frame_width,
+                    row * frame_height,
+                    frame_width,
+                    frame_height,
+                )
+                frame = sheet.subsurface(source).copy()
+                frames.append(pygame.transform.smoothscale(frame, display_size))
+            self.rows[name] = tuple(frames)
+
+    def frame(self, animation, started, duration, now, reduced_motion=False):
+        frames = self.rows.get(animation, self.rows["idle"])
+        if reduced_motion:
+            return self.rows["idle"][0]
+        if animation == "idle":
+            index = int(now * 2.5) % len(frames)
+        else:
+            progress = 1.0 if duration <= 0 else min(1.0, max(0.0, (now - started) / duration))
+            index = min(int(progress * len(frames)), len(frames) - 1)
+        return frames[index]
+
+
+class AnimatedDesktopGame:
+    def __init__(self):
+        pygame.init()
+        pygame.display.set_caption(f"{game.GAME_NAME} — Animated Desktop")
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
+        self.clock = pygame.time.Clock()
+        self.font = pygame.font.SysFont("georgia", 18)
+        self.small_font = pygame.font.SysFont("georgia", 15)
+        self.title_font = pygame.font.SysFont("georgia", 28, bold=True)
+        asset_directory = Path(__file__).resolve().parent / "assets"
+        character_directory = asset_directory / "characters"
+        apprentice_rows = ("idle", "walk", "cast", "hit", "victory", "defeat")
+        self.apprentice_styles = {
+            style: SpriteAtlas(
+                character_directory / f"apprentice_{style.lower()}_actions.png",
+                apprentice_rows,
+                (240, 240),
+            )
+            for style in ("A", "B")
+        }
+        self.apprentice_style = "A"
+        self.gremlin_sprites = SpriteAtlas(
+            asset_directory / "animations" / "grimoire_gremlin.png",
+            ("idle", "move", "attack", "hit", "special", "defeat"),
+            (210, 210),
+        )
+        self.monster_sprites = self._load_roster_sprites(
+            asset_directory / "monsters",
+            (monster["name"] for monster in game.MONSTERS),
+            (220, 240),
+        )
+        self.boss_sprites = self._load_roster_sprites(
+            asset_directory / "bosses",
+            game.BOSS_NAMES,
+            (250, 250),
+        )
+        background_directory = asset_directory / "backgrounds"
+        self.backgrounds = {
+            "exterior": pygame.image.load(background_directory / "academy_exterior.png").convert(),
+            "hall": pygame.image.load(background_directory / "academy_main_hall.png").convert(),
+            "classroom": pygame.image.load(background_directory / "spell_classroom.png").convert(),
+            "shop": pygame.image.load(background_directory / "academy_shop.png").convert(),
+            "exploration": pygame.image.load(background_directory / "exploration_area.png").convert(),
+            "boss_arena": pygame.image.load(background_directory / "boss_arena.png").convert(),
+        }
+        self.background_cache_key = None
+        self.background_cache_surface = None
+        self.bridge = GameBridge()
+        self.messages = []
+        self.options = []
+        self.prompt = None
+        self.prompt_animation_started = 0.0
+        self.input_text = ""
+        self.active_animation = None
+        self.active_animation_name = ""
+        self.animation_started = 0.0
+        self.animation_duration = 0.0
+        self.player_animation = Animation()
+        self.enemy_animation = Animation()
+        self.enemy_name = ""
+        self.enemy_hp = 0
+        self.enemy_max_hp = 0
+        self.enemy_clear_at = 0.0
+        self.animation_note = ""
+        self.scene_name = "exterior"
+        self.is_boss_encounter = False
+        self.reduced_motion = False
+        self.error = None
+        self.worker = threading.Thread(target=self._run_game, daemon=True)
+        self.worker.start()
+
+    @staticmethod
+    def _load_roster_sprites(directory, names, size):
+        sprites = {}
+        for name in names:
+            path = directory / f"{asset_slug(name)}.png"
+            sprite = pygame.image.load(str(path)).convert_alpha()
+            sprite = pygame.transform.smoothscale(sprite, size)
+            sprite.set_alpha(235)
+            sprites[name] = sprite
+        return sprites
+
+    def _run_game(self):
+        missing = object()
+        patched = {
+            "print": getattr(game, "print", missing),
+            "ask": game.ask,
+            "slow_print": game.slow_print,
+            "animate_resource": game.animate_resource,
+            "hit_flash": game.hit_flash,
+            "spell_cast_effect": game.spell_cast_effect,
+            "boss_warning": game.boss_warning,
+            "supports_terminal_controls": game.supports_terminal_controls,
+            "accent_print": game.accent_print,
+            "closing_credits": game.closing_credits,
+        }
+        output = OutputStream(self.bridge)
+        game.print = output.print
+        game.ask = self.bridge.ask
+        game.slow_print = lambda text, delay=0: self.bridge.write_line(text)
+        game.animate_resource = lambda *args, **kwargs: None
+        game.hit_flash = lambda amount, target="enemy", critical=False: self.bridge.animate(
+            "hit", amount=amount, target=target, critical=critical
+        )
+        game.spell_cast_effect = lambda spell: self.bridge.animate("cast", spell=spell)
+        game.boss_warning = lambda message="BOSS APPROACHING": self.bridge.animate(
+            "boss-warning", message=message
+        )
+        game.supports_terminal_controls = lambda: False
+        game.accent_print = lambda text, _color: self.bridge.write_line(text)
+        game.closing_credits = lambda: self.bridge.write_line(
+            f"Thanks for playing {game.GAME_NAME}! Goodbye, apprentice."
+        )
+        try:
+            game.start_game()
+            output.flush()
+        except GameWindowClosed:
+            pass
+        except Exception as error:
+            self.error = f"Game stopped unexpectedly: {error}"
+            self.bridge.events.put(("error", self.error))
+        finally:
+            output.flush()
+            for name, function in patched.items():
+                if name == "print" and function is missing:
+                    delattr(game, name)
+                else:
+                    setattr(game, name, function)
+            self.bridge.events.put(("finished",))
+
+    def _consume_events(self):
+        while True:
+            try:
+                event = self.bridge.events.get_nowait()
+            except queue.Empty:
+                break
+            if event[0] == "text":
+                self._add_message(event[1])
+            elif event[0] == "prompt":
+                self.prompt = event[1]
+                self.prompt_animation_started = time.monotonic()
+                self.input_text = ""
+            elif event[0] == "animation":
+                _, name, details, finished = event
+                self.active_animation = finished
+                self.active_animation_name = name
+                self.animation_started = time.monotonic()
+                self.animation_duration = {
+                    "cast": 0.9,
+                    "hit": 0.45,
+                    "boss-warning": 0.8,
+                }.get(name, 0.6)
+                self.animation_note = details.get("spell", details.get("message", ""))
+                if self.reduced_motion:
+                    self.animation_duration = 0
+                    finished.set()
+                    self.active_animation = None
+                    continue
+                if name == "cast":
+                    self.player_animation.play("cast", self.animation_duration)
+                elif name == "hit" and details.get("target") == "player":
+                    self.player_animation.play("hit", self.animation_duration)
+                    self.enemy_animation.play("attack", self.animation_duration)
+                elif name == "hit":
+                    self.enemy_animation.play("hit", self.animation_duration)
+                    self.enemy_hp = max(0, self.enemy_hp - details.get("amount", 0))
+                elif name == "boss-warning":
+                    self.enemy_animation.play("entrance", self.animation_duration)
+            elif event[0] == "error":
+                self.error = event[1]
+                self._add_message(event[1])
+            elif event[0] == "finished":
+                self.prompt = None
+                self._add_message("Game session ended.")
+
+    def _add_message(self, line):
+        self.messages.append(line)
+        self.messages = self.messages[-100:]
+        option = parse_option(line)
+        if option:
+            self.options.append(option)
+            self.options = self.options[-20:]
+        enemy = re.search(r"^(?:A |💀 )(.+?)(?: \(Level \d+\))? (?:appears|emerges)!$", line)
+        if enemy:
+            self.enemy_name = enemy.group(1)
+            self.enemy_clear_at = 0
+            self._change_scene(
+                "boss_arena" if self.is_boss_encounter else "exploration",
+                animate_player=False,
+            )
+            if not self.reduced_motion:
+                self.enemy_animation.play("entrance", 0.8)
+        if re.match(r"💀 Boss \d+", line):
+            self.is_boss_encounter = True
+        if "Academy Main Hall" in line or "Endless Ascendant Mode" in line:
+            self.is_boss_encounter = False
+            self._change_scene("hall")
+        elif "Academy Shop" in line:
+            self._change_scene("shop")
+        elif "Spell Classroom" in line:
+            self._change_scene("classroom")
+        elif "hallway" in line.lower():
+            self._change_scene("exploration")
+        enemy_hp = re.match(r"^(.+?) HP: \[.*\] (\d+)/(\d+)$", line)
+        if enemy_hp and enemy_hp.group(1) != "Player":
+            self.enemy_name = enemy_hp.group(1)
+            self.enemy_hp = int(enemy_hp.group(2))
+            self.enemy_max_hp = int(enemy_hp.group(3))
+        if "Victory!" in line:
+            if not self.reduced_motion:
+                self.player_animation.play("victory", 0.8)
+                self.enemy_animation.play("defeat", 0.8)
+                self.enemy_clear_at = time.monotonic() + 0.8
+            else:
+                self.enemy_name = ""
+                self.enemy_hp = self.enemy_max_hp = 0
+        elif "You flee from battle!" in line:
+            if not self.reduced_motion:
+                self.enemy_animation.play("exit", 0.45)
+                self.enemy_clear_at = time.monotonic() + 0.45
+            else:
+                self.enemy_name = ""
+                self.enemy_hp = self.enemy_max_hp = 0
+        elif "You have fallen in battle" in line:
+            if not self.reduced_motion:
+                self.player_animation.play("defeat", 0.8)
+                self.enemy_clear_at = time.monotonic() + 0.8
+            else:
+                self.enemy_name = ""
+                self.enemy_hp = self.enemy_max_hp = 0
+        if self.enemy_clear_at:
+            self._change_scene("hall", animate_player=False)
+
+    def _change_scene(self, scene_name, animate_player=True):
+        if scene_name == self.scene_name:
+            return
+        self.scene_name = scene_name
+        if animate_player and not self.reduced_motion:
+            self.player_animation.play("walk", 0.55)
+
+    def _submit(self, value=None):
+        if self.prompt is None:
+            return
+        value = self.input_text.strip() if value is None else value
+        if not value:
+            return
+        request = self.prompt
+        self.prompt = None
+        self.options.clear()
+        self.input_text = ""
+        self.bridge.answer(request, value)
+
+    def _toggle_reduced_motion(self):
+        self.reduced_motion = not self.reduced_motion
+        if self.reduced_motion:
+            self.player_animation = Animation()
+            self.enemy_animation = Animation()
+            if self.active_animation:
+                self.active_animation.set()
+                self.active_animation = None
+        self._add_message(f"Reduced motion {'on' if self.reduced_motion else 'off'}.")
+
+    def _handle_event(self, event):
+        if event.type == pygame.QUIT:
+            self.bridge.close()
+            return False
+        if event.type == pygame.VIDEORESIZE:
+            self.screen = pygame.display.set_mode(
+                (max(event.w, 1100), max(event.h, 720)),
+                pygame.RESIZABLE,
+            )
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if self._appearance_button_rect().collidepoint(event.pos):
+                self.apprentice_style = "B" if self.apprentice_style == "A" else "A"
+            elif self.prompt is not None:
+                for index, option in enumerate(self._visible_options()):
+                    rect = self._option_rect(index)
+                    if rect.collidepoint(event.pos):
+                        self._submit(option[0])
+                        break
+                if self._input_rect().inflate(0, 14).collidepoint(event.pos):
+                    self._submit()
+        elif event.type == pygame.KEYDOWN and self.prompt is not None:
+            if event.key == pygame.K_F2:
+                self._toggle_reduced_motion()
+            elif event.key == pygame.K_SPACE and self.active_animation:
+                self.active_animation.set()
+                self.active_animation = None
+            elif event.key == pygame.K_RETURN:
+                self._submit()
+            elif event.key == pygame.K_BACKSPACE:
+                self.input_text = self.input_text[:-1]
+            elif event.key == pygame.K_ESCAPE:
+                self.bridge.close()
+                return False
+            elif event.unicode and event.unicode.isprintable():
+                self.input_text += event.unicode
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.bridge.close()
+                return False
+            if event.key == pygame.K_SPACE and self.active_animation:
+                self.active_animation.set()
+                self.active_animation = None
+            elif event.key == pygame.K_F2:
+                self._toggle_reduced_motion()
+        return True
+
+    def _visible_options(self):
+        if self.prompt and re.search(r"\byes/no\b", self.prompt.prompt, re.IGNORECASE):
+            return [("yes", "Yes"), ("no", "No")]
+        return self.options[-5:]
+
+    def _option_rect(self, index):
+        width = self.screen.get_width()
+        panel_x = width - 480
+        return pygame.Rect(panel_x + 18, 414 + index * 30 + self._prompt_offset(), 444, 26)
+
+    def _input_rect(self):
+        right = self.screen.get_width() - 480
+        return pygame.Rect(right + 18, self.screen.get_height() - 74 + self._prompt_offset(), 424, 36)
+
+    def _appearance_button_rect(self):
+        return pygame.Rect(self.screen.get_width() - 174, 22, 142, 30)
+
+    def _prompt_offset(self):
+        if not self.prompt or self.reduced_motion:
+            return 0
+        progress = min(1.0, (time.monotonic() - self.prompt_animation_started) / 0.24)
+        return round(14 * (1 - progress))
+
+    def _draw_text(self, text, position, font=None, color=None):
+        font = font or self.font
+        color = color or COLORS["ink"]
+        self.screen.blit(font.render(str(text), True, color), position)
+
+    def _draw_wrapped(self, text, rect, font=None, color=None, line_gap=2):
+        font = font or self.small_font
+        color = color or COLORS["ink"]
+        y = rect.y
+        for line in wrap_text(text, font, rect.width):
+            self._draw_text(line, (rect.x, y), font, color)
+            y += font.get_linesize() + line_gap
+            if y > rect.bottom:
+                break
+
+    def _draw_background(self, scene):
+        key = (self.scene_name, scene.size)
+        if key != self.background_cache_key:
+            background = self.backgrounds[self.scene_name]
+            scale = max(scene.width / background.get_width(), scene.height / background.get_height())
+            scaled_size = (
+                round(background.get_width() * scale),
+                round(background.get_height() * scale),
+            )
+            scaled = pygame.transform.smoothscale(background, scaled_size)
+            crop = pygame.Rect(0, 0, scene.width, scene.height)
+            crop.center = scaled.get_rect().center
+            self.background_cache_surface = scaled.subsurface(crop).copy()
+            self.background_cache_key = key
+        self.screen.blit(self.background_cache_surface, scene.topleft)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], scene, 2, border_radius=16)
+        now = time.monotonic()
+        for index in range(14):
+            x = scene.x + 30 + (index * 67) % max(1, scene.width - 60)
+            y = scene.y + 20 + (index * 43) % max(1, scene.height - 40)
+            if not self.reduced_motion:
+                y += math.sin(now * 1.4 + index) * 7
+            pygame.draw.circle(self.screen, COLORS["violet_light"], (int(x), int(y)), 2 + index % 2)
+
+    def _draw_apprentice(self, center_x, floor_y, now):
+        animation = self.player_animation
+        animation.update(now)
+        sprite = self.apprentice_styles[self.apprentice_style].frame(
+            animation.name,
+            animation.started,
+            animation.duration,
+            now,
+            self.reduced_motion,
+        )
+        rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+        pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
+        self.screen.blit(sprite, rect)
+
+    def _draw_enemy(self, center_x, floor_y, now):
+        if not self.enemy_name:
+            return
+        animation = self.enemy_animation
+        animation.update(now)
+        progress = animation.progress(now)
+        asset_name = enemy_asset_name(self.enemy_name)
+        if asset_name == "Grimoire Gremlin":
+            action = {
+                "entrance": "move",
+                "exit": "move",
+            }.get(animation.name, animation.name)
+            sprite = self.gremlin_sprites.frame(
+                action,
+                animation.started,
+                animation.duration,
+                now,
+                self.reduced_motion,
+            )
+            rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+            pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
+            self.screen.blit(sprite, rect)
+            self._draw_text(self.enemy_name, (center_x - 85, floor_y - 132), self.small_font, COLORS["white"])
+            return
+        bounce = math.sin(now * 3.2) * 5 if animation.name == "idle" and not self.reduced_motion else 0
+        wobble = math.sin(progress * math.pi) * 8 if animation.name == "hit" and not self.reduced_motion else 0
+        lunge = math.sin(progress * math.pi) * 30 if animation.name == "attack" and not self.reduced_motion else 0
+        exit_shift = progress * 150 if animation.name == "exit" and not self.reduced_motion else 0
+        defeat_sink = progress * 70 if animation.name == "defeat" and not self.reduced_motion else 0
+        x = int(center_x + wobble - lunge + exit_shift)
+        y = int(floor_y + bounce + defeat_sink)
+        sprite = self.boss_sprites.get(asset_name) or self.monster_sprites.get(asset_name)
+        if sprite:
+            rect = sprite.get_rect(midbottom=(x, y + 5))
+            self.screen.blit(sprite, rect)
+            self._draw_text(
+                self.enemy_name,
+                (x - 105, rect.top - self.small_font.get_linesize() - 4),
+                self.small_font,
+                COLORS["white"],
+            )
+            return
+        pygame.draw.ellipse(self.screen, (27, 17, 38), (x - 54, y - 9, 108, 18))
+        color = (100, 55, 127) if "Sprite" in self.enemy_name else (82, 59, 106)
+        pygame.draw.ellipse(self.screen, color, (x - 40, y - 93, 80, 80))
+        pygame.draw.polygon(self.screen, color, [(x - 28, y - 39), (x - 51, y - 12), (x - 17, y - 26)])
+        pygame.draw.polygon(self.screen, color, [(x + 27, y - 42), (x + 53, y - 13), (x + 16, y - 25)])
+        pygame.draw.circle(self.screen, COLORS["violet_light"], (x - 13, y - 60), 5)
+        pygame.draw.circle(self.screen, COLORS["violet_light"], (x + 13, y - 60), 5)
+        self._draw_text(self.enemy_name, (x - 85, y - 132), self.small_font, COLORS["white"])
+
+    def _draw_bar(self, label, value, maximum, rect, color):
+        pygame.draw.rect(self.screen, (63, 45, 70), rect, border_radius=8)
+        if maximum > 0:
+            fill = max(0, min(rect.width, round(rect.width * value / maximum)))
+            if fill:
+                pygame.draw.rect(self.screen, color, (rect.x, rect.y, fill, rect.height), border_radius=8)
+        pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
+        self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
+
+    def _draw_option_button(self, index, option):
+        rect = self._option_rect(index)
+        hovered = rect.collidepoint(pygame.mouse.get_pos())
+        background = (116, 72, 143) if hovered else (82, 54, 105)
+        pygame.draw.rect(self.screen, background, rect, border_radius=7)
+        pygame.draw.rect(self.screen, COLORS["gold"], rect, 1, border_radius=7)
+        label = f"{option[0]}. {option[1]}"
+        self._draw_text(label[:52], (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
+
+    def _draw(self):
+        width, height = self.screen.get_size()
+        self.screen.fill(COLORS["background"])
+        header = pygame.Rect(20, 16, width - 40, 42)
+        pygame.draw.rect(self.screen, COLORS["panel"], header, border_radius=12)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], header, 2, border_radius=12)
+        self._draw_text("LAZERUS  |  THE ACADEMY TRIALS", (36, 22), self.title_font, COLORS["parchment"])
+        appearance_button = self._appearance_button_rect()
+        pygame.draw.rect(self.screen, (82, 54, 105), appearance_button, border_radius=7)
+        pygame.draw.rect(self.screen, COLORS["gold"], appearance_button, 1, border_radius=7)
+        self._draw_text(
+            f"Apprentice {self.apprentice_style}",
+            (appearance_button.x + 12, appearance_button.y + 6),
+            self.small_font,
+            COLORS["white"],
+        )
+        left = pygame.Rect(20, 70, width - 520, height - 90)
+        right = pygame.Rect(width - 480, 70, 460, height - 90)
+        pygame.draw.rect(self.screen, COLORS["panel"], left, border_radius=18)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], left, 2, border_radius=18)
+        pygame.draw.rect(self.screen, COLORS["parchment"], right, border_radius=16)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], right, 3, border_radius=16)
+
+        scene = pygame.Rect(left.x + 18, left.y + 18, left.width - 36, int(left.height * 0.68))
+        self._draw_background(scene)
+        floor_y = scene.bottom - 28
+        now = time.monotonic()
+        if self.enemy_clear_at and now >= self.enemy_clear_at:
+            self.enemy_name = ""
+            self.enemy_hp = self.enemy_max_hp = 0
+            self.enemy_clear_at = 0
+        self.player_animation.update(now)
+        self.enemy_animation.update(now)
+        self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
+        if self.active_animation and self.animation_duration:
+            elapsed = now - self.animation_started
+            if elapsed >= self.animation_duration:
+                self.active_animation.set()
+                self.active_animation = None
+                self.animation_note = ""
+            elif self.animation_note:
+                self._draw_text(self.animation_note, (scene.centerx - 65, scene.y + 18), self.font, COLORS["violet_light"])
+            elif self.active_animation_name == "boss-warning":
+                self._draw_text("BOSS APPROACHING", (scene.centerx - 110, scene.y + 18), self.font, COLORS["gold"])
+            elif self.animation_note == "" and elapsed < 0.4:
+                pygame.draw.circle(self.screen, COLORS["gold"], (scene.centerx, scene.y + 38), 20, 3)
+
+        hud = pygame.Rect(left.x + 18, scene.bottom + 12, left.width - 36, left.bottom - scene.bottom - 30)
+        pygame.draw.rect(self.screen, COLORS["panel"], hud, border_radius=12)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], hud, 2, border_radius=12)
+        self._draw_text(game.player.get("name") or "Apprentice", (hud.x + 18, hud.y + 12), self.font, COLORS["parchment"])
+        self._draw_bar("HP", game.mage.hp, game.mage.max_hp, pygame.Rect(hud.x + 18, hud.y + 44, hud.width - 36, 24), COLORS["hp"])
+        self._draw_bar("Mana", game.mage.mana, game.mage.max_mana, pygame.Rect(hud.x + 18, hud.y + 76, hud.width - 36, 24), COLORS["mana"])
+        if self.enemy_name:
+            self._draw_bar("Enemy", self.enemy_hp, self.enemy_max_hp, pygame.Rect(hud.x + 18, hud.y + 108, hud.width - 36, 24), COLORS["violet"])
+        self._draw_text(
+            f"Click Apprentice A/B to switch   Space: skip   F2: reduced motion {'on' if self.reduced_motion else 'off'}",
+            (hud.x + 18, hud.bottom - 22),
+            self.small_font,
+            COLORS["parchment"],
+        )
+
+        self._draw_text("Academy Journal", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
+        if self.prompt and not self.reduced_motion:
+            progress = min(1.0, (now - self.prompt_animation_started) / 0.35)
+            glow = int(120 + 100 * (1 - progress))
+            pygame.draw.rect(
+                self.screen,
+                (glow, int(glow * 0.72), 88),
+                right.inflate(4, 4),
+                2,
+                border_radius=18,
+            )
+        log_rect = pygame.Rect(right.x + 18, right.y + 56, right.width - 36, 255)
+        y = log_rect.y
+        visible_messages = []
+        for message in reversed(self.messages):
+            lines = wrap_text(message, self.small_font, log_rect.width)
+            if y + len(lines) * self.small_font.get_linesize() > log_rect.bottom:
+                break
+            visible_messages[:0] = lines
+            y += len(lines) * self.small_font.get_linesize()
+        y = log_rect.bottom - y + log_rect.y
+        for line in visible_messages:
+            self._draw_text(line, (log_rect.x, y), self.small_font, COLORS["ink"])
+            y += self.small_font.get_linesize()
+        pygame.draw.line(self.screen, COLORS["parchment_shadow"], (right.x + 16, 392), (right.right - 16, 392), 2)
+        if self.prompt:
+            for index, option in enumerate(self._visible_options()):
+                self._draw_option_button(index, option)
+            prompt_rect = pygame.Rect(
+                right.x + 18,
+                right.bottom - 100 + self._prompt_offset(),
+                right.width - 36,
+                42,
+            )
+            self._draw_wrapped(self.prompt.prompt, prompt_rect, self.small_font, COLORS["ink"])
+            input_rect = self._input_rect()
+            pygame.draw.rect(self.screen, COLORS["white"], input_rect, border_radius=7)
+            pygame.draw.rect(self.screen, COLORS["panel_edge"], input_rect, 2, border_radius=7)
+            text = self.input_text or "Type a choice and press Enter"
+            color = COLORS["ink"] if self.input_text else (130, 113, 127)
+            self._draw_text(text[-45:], (input_rect.x + 10, input_rect.y + 8), self.small_font, color)
+        elif self.error:
+            self._draw_wrapped(self.error, pygame.Rect(right.x + 18, right.bottom - 70, right.width - 36, 60), self.small_font, (140, 30, 40))
+        pygame.display.flip()
+
+    def run(self):
+        running = True
+        while running:
+            self._consume_events()
+            for event in pygame.event.get():
+                running = self._handle_event(event) and running
+            self._draw()
+            self.clock.tick(FPS)
+        self.bridge.close()
+        if self.worker.is_alive():
+            self.worker.join(timeout=1)
+        pygame.quit()
+
+
+def main():
+    AnimatedDesktopGame().run()
+
+
+if __name__ == "__main__":
+    main()
