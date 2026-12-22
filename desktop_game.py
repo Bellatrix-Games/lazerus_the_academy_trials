@@ -240,14 +240,14 @@ class SpriteAtlas:
                 frames.append(pygame.transform.smoothscale(frame, display_size))
             self.rows[name] = tuple(frames)
 
-    def frame(self, animation, started, duration, now, reduced_motion=False):
+    def frame(self, animation, started, duration, now, reduced_motion=False, idle_fps=2.5):
         frames = self.rows.get(animation, self.rows["idle"])
         if reduced_motion:
             if animation == "defeat":
                 return frames[-1]
             return self.rows["idle"][0]
         if animation == "idle":
-            index = int(now * 2.5) % len(frames)
+            index = int(now * idle_fps) % len(frames)
         else:
             progress = 1.0 if duration <= 0 else min(1.0, max(0.0, (now - started) / duration))
             index = min(int(progress * len(frames)), len(frames) - 1)
@@ -995,7 +995,7 @@ class AnimatedDesktopGame:
         self.screen.blit(sprite, rect)
 
     def _draw_lazerus_intro(self, center_x, floor_y, now):
-        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion)
+        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0.5)
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 55, floor_y - 9, 110, 18))
         self.screen.blit(sprite, rect)

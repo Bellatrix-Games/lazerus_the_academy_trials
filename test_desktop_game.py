@@ -25,6 +25,7 @@ if HAS_PYGAME:
         GameWindowClosed,
         InputRequest,
         OutputStream,
+        SpriteAtlas,
         asset_slug,
         enemy_asset_name,
         parse_inline_options,
@@ -52,6 +53,21 @@ class DesktopGameTests(unittest.TestCase):
         self.assertTrue(animation.is_finished(animation.started + 2))
         animation.update(animation.started + 2)
         self.assertEqual(animation.name, "idle")
+
+    def test_lazerus_intro_uses_slow_idle_and_reduced_motion_is_still(self):
+        atlas = SpriteAtlas.__new__(SpriteAtlas)
+        atlas.rows = {"idle": tuple(pygame.Surface((10, 10)) for _ in range(4))}
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.lazerus_scene_sprites = atlas
+        desktop.screen = pygame.Surface((300, 300))
+        desktop.reduced_motion = False
+        with patch.object(atlas, "frame", wraps=atlas.frame) as frame:
+            desktop._draw_lazerus_intro(150, 280, 5)
+            frame.assert_called_once_with("idle", 0, 0, 5, False, idle_fps=0.5)
+        self.assertIs(atlas.frame("idle", 0, 0, 1.9, idle_fps=0.5), atlas.rows["idle"][0])
+        self.assertIs(atlas.frame("idle", 0, 0, 2.0, idle_fps=0.5), atlas.rows["idle"][1])
+        self.assertIs(atlas.frame("idle", 0, 0, 8.0, idle_fps=0.5), atlas.rows["idle"][0])
+        self.assertIs(atlas.frame("idle", 0, 0, 3.0, True, idle_fps=0.5), atlas.rows["idle"][0])
 
     def test_game_bridge_delivers_prompt_response(self):
         bridge = GameBridge()
