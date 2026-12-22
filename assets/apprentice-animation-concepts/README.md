@@ -9,12 +9,19 @@ production-ready sprites. The current game is text-based.
   hair for both hairstyles.
 - `short-hair-robe-color-guide.png` and `tied-hair-robe-color-guide.png` show
   all six hair colors with both dark and light robes.
+- `short-hair-seven-action-draft.png` and `tied-hair-seven-action-draft.png`
+  depict four poses each for idle, walk, cast, attack, hit, defeat, and victory,
+  in that row order. These newer drafts have transparent backgrounds.
 
-The action sheets have opaque backgrounds, irregular frame spacing and counts,
-and inconsistent poses. They cannot be sliced into aligned, transparent
-animations without further cleanup and review. Effects are baked into the
-figures. The color guides are flat illustrations, not interchangeable hair
-or robe layers.
+The original core-action sheets have opaque backgrounds, irregular frame
+spacing and counts, and inconsistent poses. They cannot be sliced into aligned,
+transparent animations without further cleanup and review. Effects are baked
+into the figures. The color guides are flat illustrations, not interchangeable
+hair or robe layers.
+
+The seven-action drafts also need cleanup: their row spacing is uneven, some
+effects and poses cross column boundaries, and the transparency has artifacts.
+The hair and robes are flattened into each pose and cannot be changed independently.
 
 For production, create and review consistent transparent frames with aligned
 anchors and separate, frame-matched hair and robe layers or masks for each
