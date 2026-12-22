@@ -280,6 +280,11 @@ class AnimatedDesktopGame:
             ("idle", "walk", "cast", "hit", "victory", "defeat"),
             (120, 120),
         )
+        self.lazerus_scene_sprites = SpriteAtlas(
+            asset_directory / "animations" / "lazerus_actions.png",
+            ("idle", "walk", "cast", "hit", "victory", "defeat"),
+            (220, 220),
+        )
         self.monster_sprites = self._load_roster_sprites(
             asset_directory / "monsters",
             (monster["name"] for monster in game.MONSTERS),
@@ -301,6 +306,9 @@ class AnimatedDesktopGame:
         }
         self.background_cache_key = None
         self.background_cache_surface = None
+        self.spell_scene_directory = asset_directory / "spell_scenes"
+        self.spell_scene_cache_key = None
+        self.spell_scene_cache_surface = None
         self.bridge = GameBridge()
         self.messages = []
         self.update_scroll = 0
@@ -360,6 +368,7 @@ class AnimatedDesktopGame:
             "animate_resource": game.animate_resource,
             "hit_flash": game.hit_flash,
             "spell_cast_effect": game.spell_cast_effect,
+            "cast_spell": game.cast_spell,
             "boss_warning": game.boss_warning,
             "supports_terminal_controls": game.supports_terminal_controls,
             "accent_print": game.accent_print,
@@ -402,6 +411,13 @@ class AnimatedDesktopGame:
             "hit", amount=amount, target=target, critical=critical
         )
         game.spell_cast_effect = lambda spell: self.bridge.animate("cast", spell=spell)
+        def cast_spell(spell, chilled=False):
+            result = patched["cast_spell"](spell, chilled)
+            if result in ("healed", "reflect", "dodge"):
+                self.bridge.animate("cast", spell=spell)
+            return result
+
+        game.cast_spell = cast_spell
         game.boss_warning = lambda message="BOSS APPROACHING": self.bridge.animate(
             "boss-warning", message=message
         )
@@ -461,7 +477,7 @@ class AnimatedDesktopGame:
                 self.active_animation_name = name
                 self.animation_started = time.monotonic()
                 self.animation_duration = {
-                    "cast": 0.9,
+                    "cast": 1.8,
                     "hit": 0.45,
                     "boss-warning": 0.8,
                 }.get(name, 0.6)
@@ -878,6 +894,12 @@ class AnimatedDesktopGame:
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
         self.screen.blit(sprite, rect)
 
+    def _draw_lazerus_intro(self, center_x, floor_y, now):
+        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion)
+        rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+        pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 55, floor_y - 9, 110, 18))
+        self.screen.blit(sprite, rect)
+
     def _draw_enemy(self, center_x, floor_y, now):
         if not self.enemy_name:
             return
@@ -938,25 +960,35 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
-    def _draw_spell_effect(self, scene, now):
+    def _draw_spell_cut_in(self, scene, now):
         if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
             return
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
         spell = self.animation_note
+        key = (spell, scene.size)
+        if key != self.spell_scene_cache_key:
+            path = self.spell_scene_directory / f"{asset_slug(spell)}.jpg"
+            image = pygame.image.load(str(path)).convert()
+            scale = max(scene.width / image.get_width(), scene.height / image.get_height()) * 1.08
+            size = (math.ceil(image.get_width() * scale), math.ceil(image.get_height() * scale))
+            self.spell_scene_cache_surface = pygame.transform.smoothscale(image, size)
+            self.spell_scene_cache_key = key
+        image = self.spell_scene_cache_surface
+        offset_x = round((image.get_width() - scene.width) * progress)
+        offset_y = round((image.get_height() - scene.height) * (1 - progress))
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(scene)
+        self.screen.blit(image, (scene.x - offset_x, scene.y - offset_y))
         family = game.spell_family(spell)
         color = ((255, 156, 70) if family == "Fireball" or spell == "Searing Rune" else
-                 (134, 224, 255) if family == "Ice Shard" else COLORS["violet_light"])
-        start = (scene.x + scene.width * 0.30, scene.bottom - 145)
-        end = (scene.x + scene.width * 0.73, scene.bottom - 145)
-        if spell in game.DAMAGE_SPELLS:
-            for index in range(5):
-                step = max(0.0, progress - index * 0.04)
-                x = round(start[0] + (end[0] - start[0]) * step)
-                y = round(start[1] - math.sin(step * math.pi) * 35)
-                pygame.draw.circle(self.screen, color, (x, y), max(2, 10 - index * 2))
-        else:
-            radius = round(12 + 45 * progress)
-            pygame.draw.circle(self.screen, color, (round(start[0]), round(start[1])), radius, 3)
+                 (134, 224, 255) if family == "Ice Shard" else
+                 (165, 255, 153) if spell in ("Minor Mend", "Greater Restore") else
+                 COLORS["violet_light"])
+        for index in range(8):
+            x = scene.x + int(scene.width * ((index * 0.37 + progress * 0.08) % 1))
+            y = scene.y + int(scene.height * ((index * 0.23 - progress * 0.18) % 1))
+            pygame.draw.circle(self.screen, color, (x, y), 2 + index % 2)
+        self.screen.set_clip(old_clip)
 
     def _draw_option_button(self, index, option):
         rect = self._option_rect(index)
@@ -996,10 +1028,11 @@ class AnimatedDesktopGame:
             self.enemy_clear_at = 0
         self.player_animation.update(now)
         self.enemy_animation.update(now)
-        if self.intro_finished:
-            self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        if not self.intro_finished:
+            self._draw_lazerus_intro(scene.x + int(scene.width * 0.72), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
-        self._draw_spell_effect(scene, now)
+        self._draw_spell_cut_in(scene, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
             if elapsed >= self.animation_duration:
@@ -1007,7 +1040,14 @@ class AnimatedDesktopGame:
                 self.active_animation = None
                 self.animation_note = ""
             elif self.animation_note:
-                self._draw_text(self.animation_note, (scene.centerx - 65, scene.y + 18), self.font, COLORS["violet_light"])
+                if self.active_animation_name == "cast":
+                    label = self.font.size(self.animation_note)
+                    pygame.draw.rect(self.screen, COLORS["panel"],
+                                     (scene.centerx - label[0] // 2 - 8, scene.y + 12,
+                                      label[0] + 16, label[1] + 8), border_radius=6)
+                self._draw_text(self.animation_note,
+                                (scene.centerx - self.font.size(self.animation_note)[0] // 2, scene.y + 16),
+                                self.font, COLORS["violet_light"])
             elif self.active_animation_name == "boss-warning":
                 self._draw_text("BOSS APPROACHING", (scene.centerx - 110, scene.y + 18), self.font, COLORS["gold"])
             elif self.animation_note == "" and elapsed < 0.4:

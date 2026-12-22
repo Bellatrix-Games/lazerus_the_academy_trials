@@ -165,6 +165,45 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
+    def test_successful_spells_each_emit_one_cut_in(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.bridge = GameBridge()
+        desktop.error = None
+
+        def gameplay():
+            game.reset_game()
+            game.mage.max_hp = 100
+            game.mage.max_mana = 100
+            for spell in game.SPELL_DATA:
+                game.mage.hp = 50
+                game.mage.mana = 100
+                game.cast_spell(spell)
+            game.mage.mana = 0
+            game.cast_spell("Spark")
+            game.mage.mana = 100
+            game.mage.hp = game.mage.max_hp
+            game.cast_spell("Minor Mend")
+
+        with patch.object(game, "start_game", gameplay):
+            worker = threading.Thread(target=desktop._run_game)
+            worker.start()
+            casts = []
+            try:
+                while True:
+                    event = desktop.bridge.events.get(timeout=5)
+                    if event[0] == "animation":
+                        self.assertEqual(event[1], "cast")
+                        casts.append(event[2]["spell"])
+                        event[3].set()
+                    elif event[0] == "finished":
+                        break
+                worker.join(timeout=2)
+                self.assertIsNone(desktop.error)
+                self.assertEqual(casts, list(game.SPELL_DATA))
+            finally:
+                desktop.bridge.close()
+                worker.join(timeout=2)
+
     def test_desktop_game_start_save_and_load(self):
         intro = [beat for section in game.LAZERUS_INTRO for beat in section]
         with tempfile.TemporaryDirectory() as directory:
@@ -203,9 +242,11 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertFalse(desktop.intro_finished)
                         self.assertLess(desktop._dialogue_rect().bottom, desktop._scene_rect().centery + 10)
                         self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
-                        with patch.object(desktop, "_draw_apprentice") as draw_apprentice:
+                        with patch.object(desktop, "_draw_apprentice") as draw_apprentice, \
+                             patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus:
                             desktop._draw()
-                            draw_apprentice.assert_not_called()
+                            draw_apprentice.assert_called_once()
+                            draw_lazerus.assert_called_once()
                         if index % 2:
                             desktop._handle_event(pygame.event.Event(
                                 pygame.MOUSEBUTTONDOWN, button=1, pos=(50, 50),
@@ -255,18 +296,34 @@ class DesktopGameTests(unittest.TestCase):
                     ))
                     self.assertEqual(desktop.apprentice_style, "B")
                     self.assertTrue(desktop.intro_finished)
+                    with patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus:
+                        desktop._draw()
+                        draw_lazerus.assert_not_called()
                     desktop.active_animation = threading.Event()
                     desktop.active_animation_name = "cast"
-                    desktop.animation_note = "Spark"
                     desktop.animation_started = time.monotonic()
                     desktop.animation_duration = 1
-                    with patch.object(pygame.draw, "circle") as draw_circle:
-                        desktop._draw_spell_effect(desktop._scene_rect(), desktop.animation_started + 0.5)
-                        self.assertEqual(draw_circle.call_count, 5)
-                        desktop.reduced_motion = True
-                        draw_circle.reset_mock()
-                        desktop._draw_spell_effect(desktop._scene_rect(), desktop.animation_started + 0.5)
-                        draw_circle.assert_not_called()
+                    scene = desktop._scene_rect()
+                    for spell in game.SPELL_DATA:
+                        desktop.animation_note = spell
+                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
+                    desktop.animation_note = "Spark"
+                    desktop._draw_spell_cut_in(scene, desktop.animation_started)
+                    first_frame = pygame.image.tostring(desktop.screen, "RGB")
+                    desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.9)
+                    self.assertNotEqual(first_frame, pygame.image.tostring(desktop.screen, "RGB"))
+                    skipped = desktop.active_animation
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+                    self.assertTrue(skipped.is_set())
+                    self.assertIsNone(desktop.active_animation)
+                    desktop.active_animation = threading.Event()
+                    reduced = desktop.active_animation
+                    desktop._toggle_reduced_motion()
+                    self.assertTrue(reduced.is_set())
+                    with patch.object(pygame.image, "load") as load:
+                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        load.assert_not_called()
                     desktop.reduced_motion = False
                     desktop.active_animation = None
                     with patch.object(desktop, "_draw_apprentice") as draw_apprentice:

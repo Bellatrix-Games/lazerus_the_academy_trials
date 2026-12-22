@@ -144,12 +144,15 @@ to see the remaining choices; typing a choice number also works.
 Hover over a shortened choice or use Tab to focus it and see its full details.
 Press Enter to select a focused choice.
 Lazerus speaks in dialogue banners at the top of the scene: click or press Enter to advance each
-message. The opening introduction is presented one beat at a time, and the
-apprentice appears after the greeting. The side panel shows updates for the
+message. In the opening introduction, animated Lazerus greets the apprentice
+in the scene. The apprentice initially uses design A until you choose A or B.
+The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
-Spells have small projectile or protective-ring effects; reduced motion disables
-them. Ending credit cards advance with a click or Enter.
+Successful spell casts show illustrated cut-ins with moving camera and particle
+effects. These are concept scenes, so their apprentice and opponent may differ
+from the current fight. Space skips the cut-in and reduced motion disables it.
+Ending credit cards advance with a click or Enter.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full
