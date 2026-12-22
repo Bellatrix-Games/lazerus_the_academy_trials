@@ -296,8 +296,10 @@ class AnimatedDesktopGame:
         self.background_cache_surface = None
         self.bridge = GameBridge()
         self.messages = []
+        self.update_scroll = 0
         self.options = []
         self.option_page = 0
+        self.focused_option = None
         self.prompt = None
         self.dialogue = None
         self.dialogue_page = 0
@@ -469,12 +471,19 @@ class AnimatedDesktopGame:
             self.enemy_hp = int(enemy_hp.group(2))
             self.enemy_max_hp = int(enemy_hp.group(3))
             return
-        self.messages.append(line)
-        self.messages = self.messages[-100:]
         option = parse_option(line)
         if option:
             self.options.append(option)
             self.options = self.options[-20:]
+            return
+        if line.strip() in ("Explore and prepare", "Apprentice", "Game",
+                            "Attack spells", "Defense spells", "Healing spells", "Training"):
+            return
+        if not line.strip() and (not self.messages or not self.messages[-1].strip()):
+            return
+        self.messages.append(line)
+        self.messages = self.messages[-100:]
+        self.update_scroll = 0
         enemy = re.search(r"^(?:A |💀 )(.+?)(?: \(Level \d+\))? (?:appears|emerges)!$", line)
         if enemy:
             self.enemy_name = enemy.group(1)
@@ -494,7 +503,7 @@ class AnimatedDesktopGame:
             self._change_scene("shop")
         elif "Spell Classroom" in line:
             self._change_scene("classroom")
-        elif "hallway" in line.lower():
+        elif line.startswith("The hallway is quiet"):
             self._change_scene("exploration")
         if "Victory!" in line:
             if not self.reduced_motion:
@@ -538,6 +547,9 @@ class AnimatedDesktopGame:
         self.prompt = None
         self.options.clear()
         self.option_page = 0
+        self.focused_option = None
+        self.messages.clear()
+        self.update_scroll = 0
         self.input_text = ""
         self.bridge.answer(request, value)
 
@@ -561,7 +573,6 @@ class AnimatedDesktopGame:
             request = self.dialogue
             self.dialogue = None
             self.dialogue_page = 0
-            self._add_message(f"{request.speaker}: {request.prompt}")
             self.bridge.answer(request, "")
 
     def _handle_event(self, event):
@@ -595,6 +606,10 @@ class AnimatedDesktopGame:
                         break
                 if self._input_rect().inflate(0, 14).collidepoint(event.pos):
                     self._submit()
+        elif event.type == pygame.MOUSEWHEEL:
+            self._scroll_updates(event.y)
+        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_UP, pygame.K_DOWN):
+            self._scroll_updates(3 if event.key == pygame.K_UP else -3)
         elif event.type == pygame.KEYDOWN and self.dialogue is not None:
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self._advance_dialogue()
@@ -606,6 +621,8 @@ class AnimatedDesktopGame:
         elif event.type == pygame.KEYDOWN and self.prompt is not None:
             if event.key == pygame.K_F2:
                 self._toggle_reduced_motion()
+            elif event.key == pygame.K_TAB:
+                self._focus_option(-1 if event.mod & pygame.KMOD_SHIFT else 1)
             elif event.key == pygame.K_PAGEUP:
                 self._change_option_page(-1)
             elif event.key == pygame.K_PAGEDOWN:
@@ -614,7 +631,12 @@ class AnimatedDesktopGame:
                 self.active_animation.set()
                 self.active_animation = None
             elif event.key == pygame.K_RETURN:
-                self._submit()
+                if self.focused_option is not None and not self.input_text.strip():
+                    options = self._all_options()
+                    if self.focused_option < len(options):
+                        self._submit(options[self.focused_option][0])
+                else:
+                    self._submit()
             elif event.key == pygame.K_BACKSPACE:
                 self.input_text = self.input_text[:-1]
             elif event.key == pygame.K_ESCAPE:
@@ -636,17 +658,35 @@ class AnimatedDesktopGame:
     def _is_yes_no_prompt(self):
         return bool(self.prompt and re.search(r"\byes/no\b", self.prompt.prompt, re.IGNORECASE))
 
-    def _visible_options(self):
+    def _all_options(self):
         if self._is_yes_no_prompt():
             return [("yes", "Yes"), ("no", "No")]
+        return self.options
+
+    def _visible_options(self):
+        if self._is_yes_no_prompt():
+            return self._all_options()
         start = self.option_page * 5
         return self.options[start:start + 5]
+
+    def _focus_option(self, direction):
+        options = self._all_options()
+        if not options:
+            return
+        if self.focused_option is None:
+            self.focused_option = 0 if direction > 0 else len(options) - 1
+        else:
+            self.focused_option = (self.focused_option + direction) % len(options)
+        if not self._is_yes_no_prompt():
+            self.option_page = self.focused_option // 5
+        self.update_scroll = 0
 
     def _change_option_page(self, direction):
         if self._is_yes_no_prompt():
             return
         last_page = max(0, (len(self.options) - 1) // 5)
         self.option_page = max(0, min(last_page, self.option_page + direction))
+        self.focused_option = None
 
     def _option_page_rect(self, direction):
         x = self.screen.get_width() - 462
@@ -665,6 +705,51 @@ class AnimatedDesktopGame:
 
     def _appearance_button_rect(self):
         return pygame.Rect(self.screen.get_width() - 174, 22, 142, 30)
+
+    def _updates_rect(self):
+        return pygame.Rect(self.screen.get_width() - 462, 126, 424, 255)
+
+    def _update_lines(self):
+        return [line for message in self.messages
+                for line in wrap_text(message, self.small_font, self._updates_rect().width)]
+
+    def _option_label(self, option):
+        return f"{option[0]}. {option[1]}"
+
+    def _option_label_fits(self, option):
+        return self.small_font.size(self._option_label(option))[0] <= 426
+
+    def _detail_option(self):
+        if self.prompt is None:
+            return None
+        for index, option in enumerate(self._visible_options()):
+            if self._option_rect(index).collidepoint(pygame.mouse.get_pos()):
+                return option if not self._option_label_fits(option) else None
+        options = self._all_options()
+        if self.focused_option is not None and self.focused_option < len(options):
+            option = options[self.focused_option]
+            return option if not self._option_label_fits(option) else None
+        return None
+
+    def _panel_lines(self):
+        option = self._detail_option()
+        if option:
+            return ["Choice details:", ""] + wrap_text(
+                self._option_label(option), self.small_font, self._updates_rect().width
+            )
+        return self._update_lines()
+
+    def _scroll_updates(self, amount):
+        capacity = max(1, self._updates_rect().height // self.small_font.get_linesize())
+        maximum = max(0, len(self._panel_lines()) - capacity)
+        self.update_scroll = max(0, min(maximum, self.update_scroll + amount))
+
+    def _visible_update_lines(self):
+        lines = self._panel_lines()
+        capacity = max(1, self._updates_rect().height // self.small_font.get_linesize())
+        self.update_scroll = min(self.update_scroll, max(0, len(lines) - capacity))
+        end = len(lines) - self.update_scroll
+        return lines[max(0, end - capacity):end]
 
     def _scene_rect(self):
         width, height = self.screen.get_size()
@@ -816,12 +901,17 @@ class AnimatedDesktopGame:
 
     def _draw_option_button(self, index, option):
         rect = self._option_rect(index)
-        hovered = rect.collidepoint(pygame.mouse.get_pos())
+        absolute_index = index if self._is_yes_no_prompt() else self.option_page * 5 + index
+        hovered = rect.collidepoint(pygame.mouse.get_pos()) or self.focused_option == absolute_index
         background = (116, 72, 143) if hovered else (82, 54, 105)
         pygame.draw.rect(self.screen, background, rect, border_radius=7)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 1, border_radius=7)
-        label = f"{option[0]}. {option[1]}"
-        self._draw_text(label[:52], (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
+        label = self._option_label(option)
+        if not self._option_label_fits(option):
+            while label and self.small_font.size(label + "...")[0] > rect.width - 18:
+                label = label[:-1]
+            label += "..."
+        self._draw_text(label, (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
 
     def _draw(self):
         width, height = self.screen.get_size()
@@ -889,7 +979,7 @@ class AnimatedDesktopGame:
             COLORS["parchment"],
         )
 
-        self._draw_text("Academy Journal", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
+        self._draw_text("Choices & Updates", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
         if self.prompt and not self.reduced_motion:
             progress = min(1.0, (now - self.prompt_animation_started) / 0.35)
             glow = int(120 + 100 * (1 - progress))
@@ -900,19 +990,19 @@ class AnimatedDesktopGame:
                 2,
                 border_radius=18,
             )
-        log_rect = pygame.Rect(right.x + 18, right.y + 56, right.width - 36, 255)
-        y = log_rect.y
-        visible_messages = []
-        for message in reversed(self.messages):
-            lines = wrap_text(message, self.small_font, log_rect.width)
-            if y + len(lines) * self.small_font.get_linesize() > log_rect.bottom:
-                break
-            visible_messages[:0] = lines
-            y += len(lines) * self.small_font.get_linesize()
-        y = log_rect.bottom - y + log_rect.y
+        update_rect = self._updates_rect()
+        visible_messages = self._visible_update_lines()
+        y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()
         for line in visible_messages:
-            self._draw_text(line, (log_rect.x, y), self.small_font, COLORS["ink"])
+            self._draw_text(line, (update_rect.x, y), self.small_font, COLORS["ink"])
             y += self.small_font.get_linesize()
+        hints = []
+        if len(self._panel_lines()) > update_rect.height // self.small_font.get_linesize():
+            hints.append("Scroll: wheel or Up/Down")
+        if self.prompt and any(not self._option_label_fits(option) for option in self._all_options()):
+            hints.append("Hover or Tab for details")
+        if hints:
+            self._draw_text(" | ".join(hints), (right.x + 18, right.y + 40), self.small_font, COLORS["ink"])
         pygame.draw.line(self.screen, COLORS["parchment_shadow"], (right.x + 16, 392), (right.right - 16, 392), 2)
         if self.prompt:
             for index, option in enumerate(self._visible_options()):

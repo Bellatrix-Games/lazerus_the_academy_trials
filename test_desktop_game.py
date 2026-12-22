@@ -213,7 +213,7 @@ class DesktopGameTests(unittest.TestCase):
                             desktop._handle_event(pygame.event.Event(
                                 pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r",
                             ))
-                        self.assertIn(f"Lazerus: {expected}", desktop.messages)
+                        self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
 
                     wait_for_prompt("apprentice's name")
                     self.assertFalse(desktop.intro_finished)
@@ -242,6 +242,40 @@ class DesktopGameTests(unittest.TestCase):
                         draw_apprentice.assert_called_once()
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")
+                    self.assertEqual(desktop.scene_name, "hall")
+                    self.assertFalse(any(parse_option(line) for line in desktop.messages))
+                    long_choice = "A spell with important details " * 8
+                    desktop._add_message(f"10. {long_choice}")
+                    self.assertNotIn(f"10. {long_choice}", desktop.messages)
+                    desktop.focused_option = 8
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_TAB, unicode="\t", mod=0,
+                    ))
+                    self.assertEqual(desktop.focused_option, 9)
+                    self.assertEqual(desktop.option_page, 1)
+                    self.assertEqual(desktop._panel_lines()[0], "Choice details:")
+                    self.assertIn(long_choice.strip(), " ".join(desktop._panel_lines()[2:]))
+                    desktop.options.pop()
+                    desktop.focused_option = None
+                    desktop.option_page = 0
+                    desktop.messages.append("A previous update")
+                    desktop.focused_option = 4
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_TAB, unicode="\t", mod=0,
+                    ))
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r",
+                    ))
+                    wait_for_prompt("Choose an option")
+                    self.assertNotIn("A previous update", desktop.messages)
+                    self.assertTrue(any("Apprentice Status" in line for line in desktop.messages))
+                    desktop.messages.extend(f"Update {index}" for index in range(30))
+                    self.assertGreater(len(desktop._update_lines()),
+                                       desktop._updates_rect().height // desktop.small_font.get_linesize())
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, unicode=""))
+                    self.assertGreater(desktop.update_scroll, 0)
+                    desktop._handle_event(pygame.event.Event(pygame.MOUSEWHEEL, y=-100))
+                    self.assertEqual(desktop.update_scroll, 0)
                     self.assertEqual([number for number, _ in desktop._visible_options()],
                                      ["1", "2", "3", "4", "5"])
                     desktop._handle_event(pygame.event.Event(pygame.VIDEORESIZE, w=1100, h=720))
