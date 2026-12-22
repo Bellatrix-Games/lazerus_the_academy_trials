@@ -20,6 +20,10 @@ import lazerus_the_academy_trials as game
 
 WIDTH, HEIGHT = 1280, 760
 FPS = 60
+RIGHT_FACING_ENEMIES = {
+    "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
+    "Frostfang the Eternal", "The Primordial Dragon",
+}
 COLORS = {
     "background": (27, 15, 42),
     "panel": (50, 29, 66),
@@ -209,7 +213,7 @@ class SpriteAtlas:
     COLUMNS = 4
     ROWS = 6
 
-    def __init__(self, path, row_names, display_size):
+    def __init__(self, path, row_names, display_size, flip_horizontal=False):
         sheet = pygame.image.load(str(path)).convert_alpha()
         frame_width = sheet.get_width() // self.COLUMNS
         frame_height = sheet.get_height() // self.ROWS
@@ -227,6 +231,8 @@ class SpriteAtlas:
                     frame_height,
                 )
                 frame = sheet.subsurface(source).copy()
+                if flip_horizontal:
+                    frame = pygame.transform.flip(frame, True, False)
                 frames.append(pygame.transform.smoothscale(frame, display_size))
             self.rows[name] = tuple(frames)
 
@@ -267,6 +273,7 @@ class AnimatedDesktopGame:
             asset_directory / "animations" / "grimoire_gremlin.png",
             ("idle", "move", "attack", "hit", "special", "defeat"),
             (210, 210),
+            flip_horizontal=True,
         )
         self.lazerus_sprites = SpriteAtlas(
             asset_directory / "animations" / "lazerus_actions.png",
@@ -306,6 +313,7 @@ class AnimatedDesktopGame:
         self.intro_finished = False
         self.prompt_animation_started = 0.0
         self.input_text = ""
+        self.input_focused = False
         self.active_animation = None
         self.active_animation_name = ""
         self.animation_started = 0.0
@@ -330,7 +338,13 @@ class AnimatedDesktopGame:
         for name in names:
             path = directory / f"{asset_slug(name)}.png"
             sprite = pygame.image.load(str(path)).convert_alpha()
-            sprite = pygame.transform.smoothscale(sprite, size)
+            if name in RIGHT_FACING_ENEMIES:
+                sprite = pygame.transform.flip(sprite, True, False)
+            scale = min(size[0] / sprite.get_width(), size[1] / sprite.get_height())
+            sprite = pygame.transform.smoothscale(
+                sprite, (max(1, round(sprite.get_width() * scale)),
+                         max(1, round(sprite.get_height() * scale)))
+            )
             sprite.set_alpha(235)
             sprites[name] = sprite
         return sprites
@@ -362,6 +376,12 @@ class AnimatedDesktopGame:
             if prompt.startswith(prefix):
                 self.bridge.say("Lazerus", prompt[len(prefix):])
                 answer = self.bridge.ask("What is your apprentice's name?")
+                while True:
+                    style = self.bridge.ask("Choose your apprentice: 1. A  2. B").strip().upper()
+                    if style in ("1", "A", "2", "B"):
+                        self.bridge.events.put(("appearance", "A" if style in ("1", "A") else "B"))
+                        break
+                    self.bridge.write_line("Please choose A or B (1 or 2).")
                 name_submitted = True
                 return answer
             return self.bridge.ask(prompt)
@@ -387,9 +407,12 @@ class AnimatedDesktopGame:
         )
         game.supports_terminal_controls = lambda: False
         game.accent_print = lambda text, _color: self.bridge.write_line(text)
-        game.closing_credits = lambda: self.bridge.write_line(
-            f"Thanks for playing {game.GAME_NAME}! Goodbye, apprentice."
-        )
+        def closing_credits():
+            for text in (game.GAME_NAME, "Created by: Bellatrix Games",
+                         "Thanks for playing! Goodbye, apprentice."):
+                self.bridge.say("Credits", text)
+
+        game.closing_credits = closing_credits
         try:
             game.start_game()
             output.flush()
@@ -419,6 +442,8 @@ class AnimatedDesktopGame:
                 self.prompt = event[1]
                 self.prompt_animation_started = time.monotonic()
                 self.input_text = ""
+                self.input_focused = False
+                pygame.key.stop_text_input()
                 inline_options = parse_inline_options(self.prompt.prompt)
                 if inline_options:
                     self.options = inline_options
@@ -428,6 +453,8 @@ class AnimatedDesktopGame:
                 self.dialogue_page = 0
             elif event[0] == "intro-finished":
                 self.intro_finished = True
+            elif event[0] == "appearance":
+                self.apprentice_style = event[1]
             elif event[0] == "animation":
                 _, name, details, finished = event
                 self.active_animation = finished
@@ -551,6 +578,8 @@ class AnimatedDesktopGame:
         self.messages.clear()
         self.update_scroll = 0
         self.input_text = ""
+        self.input_focused = False
+        pygame.key.stop_text_input()
         self.bridge.answer(request, value)
 
     def _toggle_reduced_motion(self):
@@ -589,9 +618,13 @@ class AnimatedDesktopGame:
                 if event.button == 1:
                     self._advance_dialogue()
                 return True
-            if self._appearance_button_rect().collidepoint(event.pos):
-                self.apprentice_style = "B" if self.apprentice_style == "A" else "A"
-            elif self.prompt is not None:
+            if self.prompt is not None:
+                if self._input_rect().collidepoint(event.pos):
+                    self.input_focused = True
+                    self.focused_option = None
+                    pygame.key.start_text_input()
+                    pygame.key.set_text_input_rect(self._input_rect())
+                    return True
                 if len(self.options) > 5 and not self._is_yes_no_prompt():
                     if self._option_page_rect("previous").collidepoint(event.pos):
                         self._change_option_page(-1)
@@ -604,8 +637,9 @@ class AnimatedDesktopGame:
                     if rect.collidepoint(event.pos):
                         self._submit(option[0])
                         break
-                if self._input_rect().inflate(0, 14).collidepoint(event.pos):
-                    self._submit()
+        elif event.type == pygame.TEXTINPUT:
+            if self.prompt is not None and self.dialogue is None and self.input_focused:
+                self.input_text += event.text
         elif event.type == pygame.MOUSEWHEEL:
             self._scroll_updates(event.y)
         elif event.type == pygame.KEYDOWN and event.key in (pygame.K_UP, pygame.K_DOWN):
@@ -622,6 +656,8 @@ class AnimatedDesktopGame:
             if event.key == pygame.K_F2:
                 self._toggle_reduced_motion()
             elif event.key == pygame.K_TAB:
+                self.input_focused = False
+                pygame.key.stop_text_input()
                 self._focus_option(-1 if event.mod & pygame.KMOD_SHIFT else 1)
             elif event.key == pygame.K_PAGEUP:
                 self._change_option_page(-1)
@@ -630,7 +666,7 @@ class AnimatedDesktopGame:
             elif event.key == pygame.K_SPACE and self.active_animation:
                 self.active_animation.set()
                 self.active_animation = None
-            elif event.key == pygame.K_RETURN:
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 if self.focused_option is not None and not self.input_text.strip():
                     options = self._all_options()
                     if self.focused_option < len(options):
@@ -642,8 +678,6 @@ class AnimatedDesktopGame:
             elif event.key == pygame.K_ESCAPE:
                 self.bridge.close()
                 return False
-            elif event.unicode and event.unicode.isprintable():
-                self.input_text += event.unicode
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.bridge.close()
@@ -703,9 +737,6 @@ class AnimatedDesktopGame:
         right = self.screen.get_width() - 480
         return pygame.Rect(right + 18, self.screen.get_height() - 74 + self._prompt_offset(), 424, 36)
 
-    def _appearance_button_rect(self):
-        return pygame.Rect(self.screen.get_width() - 174, 22, 142, 30)
-
     def _updates_rect(self):
         return pygame.Rect(self.screen.get_width() - 462, 126, 424, 255)
 
@@ -757,7 +788,7 @@ class AnimatedDesktopGame:
 
     def _dialogue_rect(self):
         scene = self._scene_rect()
-        return pygame.Rect(scene.x + 12, scene.bottom - 158, scene.width - 24, 146)
+        return pygame.Rect(scene.x + 12, scene.y + 12, scene.width - 24, 146)
 
     def _dialogue_pages(self):
         rect = self._dialogue_rect()
@@ -769,6 +800,14 @@ class AnimatedDesktopGame:
         rect = self._dialogue_rect()
         pygame.draw.rect(self.screen, COLORS["panel"], rect, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=12)
+        if self.dialogue.speaker == "Credits":
+            self._draw_text("Ending Credits", (rect.x + 20, rect.y + 12), self.font, COLORS["gold"])
+            self._draw_wrapped(self.dialogue.prompt, pygame.Rect(rect.x + 20, rect.y + 44,
+                                                               rect.width - 40, 68),
+                               self.font, COLORS["white"])
+            self._draw_text("Click or press Enter to continue", (rect.x + 20, rect.bottom - 23),
+                            self.small_font, COLORS["parchment"])
+            return
         portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion)
         self.screen.blit(portrait, (rect.x + 10, rect.y + 13))
         self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10), self.font, COLORS["gold"])
@@ -899,6 +938,26 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
+    def _draw_spell_effect(self, scene, now):
+        if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
+            return
+        progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
+        spell = self.animation_note
+        family = game.spell_family(spell)
+        color = ((255, 156, 70) if family == "Fireball" or spell == "Searing Rune" else
+                 (134, 224, 255) if family == "Ice Shard" else COLORS["violet_light"])
+        start = (scene.x + scene.width * 0.30, scene.bottom - 145)
+        end = (scene.x + scene.width * 0.73, scene.bottom - 145)
+        if spell in game.DAMAGE_SPELLS:
+            for index in range(5):
+                step = max(0.0, progress - index * 0.04)
+                x = round(start[0] + (end[0] - start[0]) * step)
+                y = round(start[1] - math.sin(step * math.pi) * 35)
+                pygame.draw.circle(self.screen, color, (x, y), max(2, 10 - index * 2))
+        else:
+            radius = round(12 + 45 * progress)
+            pygame.draw.circle(self.screen, color, (round(start[0]), round(start[1])), radius, 3)
+
     def _draw_option_button(self, index, option):
         rect = self._option_rect(index)
         absolute_index = index if self._is_yes_no_prompt() else self.option_page * 5 + index
@@ -920,15 +979,6 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["panel"], header, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["panel_edge"], header, 2, border_radius=12)
         self._draw_text("LAZERUS  |  THE ACADEMY TRIALS", (36, 22), self.title_font, COLORS["parchment"])
-        appearance_button = self._appearance_button_rect()
-        pygame.draw.rect(self.screen, (82, 54, 105), appearance_button, border_radius=7)
-        pygame.draw.rect(self.screen, COLORS["gold"], appearance_button, 1, border_radius=7)
-        self._draw_text(
-            f"Apprentice {self.apprentice_style}",
-            (appearance_button.x + 12, appearance_button.y + 6),
-            self.small_font,
-            COLORS["white"],
-        )
         left = pygame.Rect(20, 70, width - 520, height - 90)
         right = pygame.Rect(width - 480, 70, 460, height - 90)
         pygame.draw.rect(self.screen, COLORS["panel"], left, border_radius=18)
@@ -949,6 +999,7 @@ class AnimatedDesktopGame:
         if self.intro_finished:
             self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
+        self._draw_spell_effect(scene, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
             if elapsed >= self.animation_duration:
@@ -973,7 +1024,7 @@ class AnimatedDesktopGame:
         if self.enemy_name:
             self._draw_bar("Enemy", self.enemy_hp, self.enemy_max_hp, pygame.Rect(hud.x + 18, hud.y + 108, hud.width - 36, 24), COLORS["violet"])
         self._draw_text(
-            f"Click Apprentice A/B to switch   Space: skip   F2: reduced motion {'on' if self.reduced_motion else 'off'}",
+            f"Space: skip   F2: reduced motion {'on' if self.reduced_motion else 'off'}",
             (hud.x + 18, hud.bottom - 22),
             self.small_font,
             COLORS["parchment"],
@@ -1028,8 +1079,9 @@ class AnimatedDesktopGame:
             self._draw_wrapped(self.prompt.prompt, prompt_rect, self.small_font, COLORS["ink"])
             input_rect = self._input_rect()
             pygame.draw.rect(self.screen, COLORS["white"], input_rect, border_radius=7)
-            pygame.draw.rect(self.screen, COLORS["panel_edge"], input_rect, 2, border_radius=7)
-            text = self.input_text or "Type a choice and press Enter"
+            pygame.draw.rect(self.screen, COLORS["gold"] if self.input_focused else COLORS["panel_edge"],
+                             input_rect, 2, border_radius=7)
+            text = self.input_text or ("Type and press Enter" if self.input_focused else "Click here to type")
             color = COLORS["ink"] if self.input_text else (130, 113, 127)
             self._draw_text(text[-45:], (input_rect.x + 10, input_rect.y + 8), self.small_font, color)
         elif self.error:

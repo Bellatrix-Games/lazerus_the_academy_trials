@@ -136,17 +136,20 @@ py .\desktop_game.py
 On macOS or Linux, use `python3` instead of `py` and forward slashes in paths.
 The desktop version uses the same gameplay and saves as the terminal version;
 save files are stored in the folder from which you run the game. Click choices
-or type them and press Enter. Click the Apprentice button to switch between two
-designs, press Space to skip an animation, or F2 to toggle reduced motion.
+or click the text box to type them and press Enter. Choose Apprentice A or B
+once after entering your name; that design stays selected for the session.
+Press Space to skip an animation, or F2 to toggle reduced motion.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
 Hover over a shortened choice or use Tab to focus it and see its full details.
 Press Enter to select a focused choice.
-Lazerus speaks in dialogue banners: click or press Enter to advance each
+Lazerus speaks in dialogue banners at the top of the scene: click or press Enter to advance each
 message. The opening introduction is presented one beat at a time, and the
 apprentice appears after the greeting. The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
+Spells have small projectile or protective-ring effects; reduced motion disables
+them. Ending credit cards advance with a click or Enter.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full

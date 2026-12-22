@@ -201,6 +201,7 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertEqual(desktop.dialogue.prompt, expected)
                         self.assertIsNone(desktop.prompt)
                         self.assertFalse(desktop.intro_finished)
+                        self.assertLess(desktop._dialogue_rect().bottom, desktop._scene_rect().centery + 10)
                         self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
                         with patch.object(desktop, "_draw_apprentice") as draw_apprentice:
                             desktop._draw()
@@ -232,13 +233,49 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._advance_dialogue()
                     self.assertTrue(request.ready.is_set())
                     self.assertIsNone(desktop.dialogue)
-                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r, unicode="r"))
+                    desktop._handle_event(pygame.event.Event(pygame.TEXTINPUT, text="ignored"))
+                    self.assertEqual(desktop.input_text, "")
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=desktop._input_rect().center,
+                    ))
+                    self.assertIsNotNone(desktop.prompt)
+                    desktop._handle_event(pygame.event.Event(pygame.TEXTINPUT, text="r"))
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
+                    wait_for_prompt("Choose your apprentice")
+                    desktop._submit("invalid")
+                    wait_for_prompt("Choose your apprentice")
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=desktop._option_rect(1).center,
+                    ))
                     wait_for_prompt("tutorial")
+                    self.assertEqual(desktop.apprentice_style, "B")
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=(desktop.screen.get_width() - 100, 35),
+                    ))
+                    self.assertEqual(desktop.apprentice_style, "B")
                     self.assertTrue(desktop.intro_finished)
+                    desktop.active_animation = threading.Event()
+                    desktop.active_animation_name = "cast"
+                    desktop.animation_note = "Spark"
+                    desktop.animation_started = time.monotonic()
+                    desktop.animation_duration = 1
+                    with patch.object(pygame.draw, "circle") as draw_circle:
+                        desktop._draw_spell_effect(desktop._scene_rect(), desktop.animation_started + 0.5)
+                        self.assertEqual(draw_circle.call_count, 5)
+                        desktop.reduced_motion = True
+                        draw_circle.reset_mock()
+                        desktop._draw_spell_effect(desktop._scene_rect(), desktop.animation_started + 0.5)
+                        draw_circle.assert_not_called()
+                    desktop.reduced_motion = False
+                    desktop.active_animation = None
                     with patch.object(desktop, "_draw_apprentice") as draw_apprentice:
                         desktop._draw()
+                        wolf = desktop.monster_sprites["Hexfang Wolf"]
+                        original = pygame.image.load(str(Path(__file__).parent / "assets/monsters/hexfang_wolf.png"))
+                        expected = pygame.transform.smoothscale(pygame.transform.flip(original, True, False),
+                                                                wolf.get_size())
+                        self.assertEqual(pygame.image.tobytes(wolf, "RGB"), pygame.image.tobytes(expected, "RGB"))
                         draw_apprentice.assert_called_once()
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")
@@ -309,10 +346,24 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose an option")
                     self.assertTrue(any(f"Game loaded from {autosave}" in line for line in desktop.messages))
                     desktop._submit("7")
+                    for expected in (game.GAME_NAME, "Created by: Bellatrix Games",
+                                     "Thanks for playing! Goodbye, apprentice."):
+                        deadline = time.monotonic() + 5
+                        while time.monotonic() < deadline:
+                            desktop._consume_events()
+                            if desktop.dialogue:
+                                break
+                            time.sleep(0.01)
+                        self.assertIsNotNone(desktop.dialogue)
+                        self.assertEqual(desktop.dialogue.speaker, "Credits")
+                        self.assertEqual(desktop.dialogue.prompt, expected)
+                        desktop._draw()
+                        desktop._advance_dialogue()
                     desktop.worker.join(timeout=2)
                     desktop._consume_events()
                     self.assertFalse(desktop.worker.is_alive())
                     self.assertIsNone(desktop.error)
+                    self.assertEqual(desktop.apprentice_style, "B")
                     desktop._draw()
                 finally:
                     desktop.bridge.close()
