@@ -7,14 +7,17 @@ production-ready sprites. The current game is text-based.
   walking, spellcasting, attacks, damage reactions, and defeat.
 - `hair-color-guide.png` explores black, brown, blond, silver, red, and blue
   hair for both hairstyles.
+- `short-hair-robe-color-guide.png` and `tied-hair-robe-color-guide.png` show
+  all six hair colors with both dark and light robes.
 
 The action sheets have opaque backgrounds, irregular frame spacing and counts,
 and inconsistent poses. They cannot be sliced into aligned, transparent
 animations without further cleanup and review. Effects are baked into the
-figures. The color guide is a flat illustration, not a set of interchangeable
-hair layers.
+figures. The color guides are flat illustrations, not interchangeable hair
+or robe layers.
 
 For production, create and review consistent transparent frames with aligned
-anchors and a separate, frame-matched hair layer or mask for each hairstyle.
-Apply the selected hair palette to that layer rather than recoloring the whole
-character. The game does not yet support sprite rendering or hair selection.
+anchors and separate, frame-matched hair and robe layers or masks for each
+hairstyle and pose. Apply the selected palettes to their respective layers
+rather than recoloring the whole character. The game does not yet support
+sprite rendering or appearance selection.
