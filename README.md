@@ -155,7 +155,9 @@ Successful spell casts show illustrated cut-ins with moving camera and particle
 effects. These are concept scenes, so their apprentice and opponent may differ
 from the current fight. Space skips the cut-in and reduced motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
-advance each card with a click or Enter. Reduced motion keeps him still.
+the cards advance automatically with fades, and the final goodbye waits for a
+click or Enter. Click or press Enter to skip earlier cards. Reduced motion keeps
+him still and removes fades.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full

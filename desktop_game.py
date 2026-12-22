@@ -21,6 +21,9 @@ import lazerus_the_academy_trials as game
 WIDTH, HEIGHT = 1280, 760
 FPS = 60
 CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
+CREDITS_CARDS = (game.GAME_NAME, "Created by: Bellatrix Games", CREDITS_GOODBYE)
+CREDITS_CARD_DURATION = 5.0
+CREDITS_FADE_DURATION = 0.6
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
@@ -343,6 +346,8 @@ class AnimatedDesktopGame:
         self.prompt = None
         self.dialogue = None
         self.dialogue_page = 0
+        self.credits_page_started = 0.0
+        self.credits_fade_surface = None
         self.intro_finished = False
         self.prompt_animation_started = 0.0
         self.input_text = ""
@@ -458,9 +463,7 @@ class AnimatedDesktopGame:
         game.supports_terminal_controls = lambda: False
         game.accent_print = lambda text, _color: self.bridge.write_line(text)
         def closing_credits():
-            for text in (game.GAME_NAME, "Created by: Bellatrix Games",
-                         CREDITS_GOODBYE):
-                self.bridge.say("Credits", text)
+            self.bridge.say("Credits", "")
 
         game.closing_credits = closing_credits
         try:
@@ -501,6 +504,8 @@ class AnimatedDesktopGame:
             elif event[0] == "dialogue":
                 self.dialogue = event[1]
                 self.dialogue_page = 0
+                if self.dialogue.speaker == "Credits":
+                    self.credits_page_started = time.monotonic()
             elif event[0] == "intro-finished":
                 self.intro_finished = True
             elif event[0] == "appearance":
@@ -647,12 +652,14 @@ class AnimatedDesktopGame:
                 self.active_animation = None
         self._add_message(f"Reduced motion {'on' if self.reduced_motion else 'off'}.")
 
-    def _advance_dialogue(self):
+    def _advance_dialogue(self, now=None):
         if self.dialogue is None:
             return
         pages = self._dialogue_pages()
         if self.dialogue_page + 1 < len(pages):
             self.dialogue_page += 1
+            if self.dialogue.speaker == "Credits":
+                self.credits_page_started = time.monotonic() if now is None else now
         else:
             request = self.dialogue
             self.dialogue = None
@@ -875,9 +882,12 @@ class AnimatedDesktopGame:
     def _dialogue_pages(self):
         if self.dialogue.speaker == "Credits":
             width = min(self.screen.get_width() - 80, 760)
-            lines = wrap_text(self.dialogue.prompt, self.title_font, width - 60)
             per_page = max(1, 100 // self.title_font.get_linesize())
-            return [lines[index:index + per_page] for index in range(0, len(lines), per_page)]
+            pages = []
+            for text in CREDITS_CARDS:
+                lines = wrap_text(text, self.title_font, width - 60)
+                pages.extend(lines[index:index + per_page] for index in range(0, len(lines), per_page))
+            return pages
         intro = self._is_intro_dialogue()
         rect = self._intro_bubble_rect() if intro else self._dialogue_rect()
         font = self.lazerus_dialogue_font if self.dialogue.speaker == "Lazerus" else self.font
@@ -1098,6 +1108,15 @@ class AnimatedDesktopGame:
         index = 0 if self.reduced_motion else int(now * 2) % len(self.lazerus_goodbye_frames)
         return self.lazerus_goodbye_frames[index]
 
+    def _credits_fade_alpha(self, now):
+        if self.reduced_motion:
+            return 0
+        elapsed = max(0.0, now - self.credits_page_started)
+        visible = min(1.0, elapsed / CREDITS_FADE_DURATION)
+        if self.dialogue_page < len(self._dialogue_pages()) - 1:
+            visible = min(visible, max(0.0, (CREDITS_CARD_DURATION - elapsed) / CREDITS_FADE_DURATION))
+        return round(255 * (1 - visible))
+
     def _draw_credits(self, now):
         width, height = self.screen.get_size()
         self._draw_background(pygame.Rect(0, 0, width, height))
@@ -1114,19 +1133,31 @@ class AnimatedDesktopGame:
             self._draw_text(line, (panel.centerx - self.title_font.size(line)[0] // 2,
                                    panel.y + 68 + index * self.title_font.get_linesize()),
                             self.title_font, COLORS["white"])
-        sprite = (self.lazerus_peace_sprite if self.dialogue.prompt == CREDITS_GOODBYE
+        sprite = (self.lazerus_peace_sprite if self.dialogue_page == len(pages) - 1
                   else self._credits_lazerus_frame(now))
         self.screen.blit(sprite, sprite.get_rect(midbottom=(width // 2, height - 90)))
-        hint = "Click or press Enter to continue"
+        hint = ("Click or press Enter to finish" if self.dialogue_page == len(pages) - 1
+                else "Click or press Enter to skip")
         hint_rect = pygame.Rect(0, height - 64, self.small_font.size(hint)[0] + 24, 28)
         hint_rect.centerx = width // 2
         pygame.draw.rect(self.screen, COLORS["panel"], hint_rect, border_radius=8)
         self._draw_text(hint, (width // 2 - self.small_font.size(hint)[0] // 2, height - 55),
                         self.small_font, COLORS["white"])
+        alpha = self._credits_fade_alpha(now)
+        if alpha:
+            if self.credits_fade_surface is None or self.credits_fade_surface.get_size() != (width, height):
+                self.credits_fade_surface = pygame.Surface((width, height)).convert()
+                self.credits_fade_surface.fill(COLORS["background"])
+            self.credits_fade_surface.set_alpha(alpha)
+            self.screen.blit(self.credits_fade_surface, (0, 0))
 
     def _draw(self):
         if self.dialogue is not None and self.dialogue.speaker == "Credits":
-            self._draw_credits(time.monotonic())
+            now = time.monotonic()
+            if (self.dialogue_page < len(self._dialogue_pages()) - 1
+                    and now - self.credits_page_started >= CREDITS_CARD_DURATION):
+                self._advance_dialogue(now)
+            self._draw_credits(now)
             pygame.display.flip()
             return
         width, height = self.screen.get_size()

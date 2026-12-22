@@ -17,6 +17,9 @@ if HAS_PYGAME:
     from desktop_game import (
         Animation,
         AnimatedDesktopGame,
+        CREDITS_CARDS,
+        CREDITS_CARD_DURATION,
+        CREDITS_FADE_DURATION,
         CREDITS_GOODBYE,
         GameBridge,
         GameWindowClosed,
@@ -499,17 +502,19 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose an option")
                     self.assertTrue(any(f"Game loaded from {autosave}" in line for line in desktop.messages))
                     desktop._submit("7")
-                    for expected in (game.GAME_NAME, "Created by: Bellatrix Games",
-                                     CREDITS_GOODBYE):
-                        deadline = time.monotonic() + 5
-                        while time.monotonic() < deadline:
-                            desktop._consume_events()
-                            if desktop.dialogue:
-                                break
-                            time.sleep(0.01)
-                        self.assertIsNotNone(desktop.dialogue)
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        desktop._consume_events()
+                        if desktop.dialogue:
+                            break
+                        time.sleep(0.01)
+                    self.assertIsNotNone(desktop.dialogue)
+                    request = desktop.dialogue
+                    for index, expected in enumerate(CREDITS_CARDS):
+                        self.assertIs(desktop.dialogue, request)
                         self.assertEqual(desktop.dialogue.speaker, "Credits")
-                        self.assertEqual(desktop.dialogue.prompt, expected)
+                        self.assertEqual(desktop.dialogue_page, index)
+                        self.assertEqual(" ".join(desktop._dialogue_pages()[index]), expected)
                         with patch.object(desktop, "_draw_credits", wraps=desktop._draw_credits) as credits, \
                              patch.object(desktop, "_draw_apprentice") as apprentice, \
                              patch.object(desktop, "_draw_dialogue") as dialogue, \
@@ -538,6 +543,7 @@ class DesktopGameTests(unittest.TestCase):
                                       desktop._credits_lazerus_frame(0.6))
                         desktop.reduced_motion = False
                         desktop._advance_dialogue()
+                    self.assertTrue(request.ready.is_set())
                     desktop.worker.join(timeout=2)
                     desktop._consume_events()
                     self.assertFalse(desktop.worker.is_alive())
@@ -547,6 +553,42 @@ class DesktopGameTests(unittest.TestCase):
                 finally:
                     desktop.bridge.close()
                     desktop.worker.join(timeout=2)
+                    pygame.quit()
+
+    def test_credits_advance_with_fades_and_hold_final_goodbye(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                    request = InputRequest("", "Credits")
+                    desktop.dialogue = request
+                    desktop.dialogue_page = 0
+                    desktop.credits_page_started = 10
+                    self.assertEqual(desktop._credits_fade_alpha(10), 255)
+                    self.assertEqual(desktop._credits_fade_alpha(10 + CREDITS_FADE_DURATION), 0)
+                    self.assertGreater(desktop._credits_fade_alpha(10 + CREDITS_CARD_DURATION - 0.1), 0)
+                    with patch("desktop_game.time.monotonic", return_value=10 + CREDITS_CARD_DURATION):
+                        desktop._draw()
+                    self.assertEqual(desktop.dialogue_page, 1)
+                    self.assertEqual(desktop.credits_page_started, 10 + CREDITS_CARD_DURATION)
+                    desktop.reduced_motion = True
+                    self.assertEqual(desktop._credits_fade_alpha(desktop.credits_page_started), 0)
+                    with patch("desktop_game.time.monotonic", return_value=10 + 2 * CREDITS_CARD_DURATION):
+                        desktop._draw()
+                    self.assertEqual(desktop.dialogue_page, 2)
+                    self.assertIs(desktop.dialogue, request)
+                    with patch("desktop_game.time.monotonic", return_value=100):
+                        desktop._draw()
+                    self.assertEqual(desktop.dialogue_page, 2)
+                    self.assertIs(desktop.dialogue, request)
+                    desktop.reduced_motion = False
+                    self.assertEqual(desktop._credits_fade_alpha(100), 0)
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+                    self.assertTrue(request.ready.is_set())
+                    self.assertIsNone(desktop.dialogue)
+            finally:
+                    desktop.bridge.close()
                     pygame.quit()
 
     def test_defeat_frames_hold_until_restart_for_both_apprentices(self):
