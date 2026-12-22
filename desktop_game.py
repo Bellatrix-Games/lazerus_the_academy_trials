@@ -160,6 +160,11 @@ def parse_option(line):
     return match.group(1), match.group(2)
 
 
+def parse_inline_options(prompt):
+    options = re.findall(r"(?:^|\s)(\d+)\.\s+(.+?)(?=\s+\d+\.\s+|$)", prompt)
+    return options if len(options) > 1 else []
+
+
 def wrap_text(text, font, max_width):
     words = str(text).split()
     lines = []
@@ -366,6 +371,10 @@ class AnimatedDesktopGame:
                 self.prompt = event[1]
                 self.prompt_animation_started = time.monotonic()
                 self.input_text = ""
+                inline_options = parse_inline_options(self.prompt.prompt)
+                if inline_options:
+                    self.options = inline_options
+                    self.option_page = 0
             elif event[0] == "animation":
                 _, name, details, finished = event
                 self.active_animation = finished

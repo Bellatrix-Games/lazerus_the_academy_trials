@@ -22,6 +22,7 @@ if HAS_PYGAME:
         OutputStream,
         asset_slug,
         enemy_asset_name,
+        parse_inline_options,
         parse_option,
     )
 
@@ -101,6 +102,9 @@ class DesktopGameTests(unittest.TestCase):
     def test_menu_option_parser_ignores_non_options(self):
         self.assertEqual(parse_option(" 2. Attack"), ("2", "Attack"))
         self.assertEqual(parse_option("Player HP: 10/10"), None)
+        self.assertEqual(parse_inline_options("Load which save? 1. Manual  2. Boss autosave  3. Cancel"),
+                         [("1", "Manual"), ("2", "Boss autosave"), ("3", "Cancel")])
+        self.assertEqual(parse_inline_options("Choose option 1. Please continue."), [])
 
     def test_art_asset_slug_matches_campaign_boss_filenames(self):
         self.assertEqual(asset_slug("The Academy's First Mage"), "the_academy_s_first_mage")
@@ -143,8 +147,9 @@ class DesktopGameTests(unittest.TestCase):
     def test_desktop_game_start_save_and_load(self):
         with tempfile.TemporaryDirectory() as directory:
             save = Path(directory) / "save.json"
+            autosave = Path(directory) / "autosave.json"
             with patch.object(game, "SAVE_FILE", str(save)), patch.object(
-                game, "AUTOSAVE_FILE", str(Path(directory) / "autosave.json")
+                game, "AUTOSAVE_FILE", str(autosave)
             ), patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}):
                 desktop = AnimatedDesktopGame()
                 try:
@@ -187,11 +192,18 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose an option")
                     self.assertEqual(desktop.option_page, 0)
                     self.assertEqual(json.loads(save.read_text(encoding="utf-8"))["player"]["name"], "Rory")
+                    autosave.write_bytes(save.read_bytes())
                     desktop._submit("9")
+                    wait_for_prompt("Load which save")
+                    self.assertEqual(desktop._visible_options(),
+                                     [("1", "Manual"), ("2", "Boss autosave"), ("3", "Cancel")])
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=desktop._option_rect(1).center,
+                    ))
                     wait_for_prompt("Load the save")
                     desktop._submit("yes")
                     wait_for_prompt("Choose an option")
-                    self.assertTrue(any("Game loaded" in line for line in desktop.messages))
+                    self.assertTrue(any(f"Game loaded from {autosave}" in line for line in desktop.messages))
                     desktop._submit("7")
                     desktop.worker.join(timeout=2)
                     desktop._consume_events()
