@@ -204,6 +204,40 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
+    def test_boy_selection_can_be_confirmed(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.bridge = GameBridge()
+        desktop.error = None
+        answers = []
+
+        def gameplay():
+            answers.append(game.ask("🧙 Lazerus: What is your name?"))
+
+        with patch.object(game, "start_game", gameplay):
+            worker = threading.Thread(target=desktop._run_game)
+            worker.start()
+            try:
+                dialogue = desktop.bridge.events.get(timeout=2)
+                self.assertEqual(dialogue[0], "dialogue")
+                desktop.bridge.answer(dialogue[1], "")
+                name = desktop.bridge.events.get(timeout=2)
+                self.assertEqual(name[0], "prompt")
+                desktop.bridge.answer(name[1], "Rory")
+                selection = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Boy", selection[1].prompt)
+                desktop.bridge.answer(selection[1], "1")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("appearance", "A"))
+                confirmation = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Choose Boy?", confirmation[1].prompt)
+                desktop.bridge.answer(confirmation[1], "1")
+                self.assertEqual(desktop.bridge.events.get(timeout=2)[0], "finished")
+                worker.join(timeout=2)
+                self.assertEqual(answers, ["Rory"])
+                self.assertIsNone(desktop.error)
+            finally:
+                desktop.bridge.close()
+                worker.join(timeout=2)
+
     def test_desktop_game_start_save_and_load(self):
         intro = [beat for section in game.LAZERUS_INTRO for beat in section]
         with tempfile.TemporaryDirectory() as directory:
@@ -315,13 +349,35 @@ class DesktopGameTests(unittest.TestCase):
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
                     wait_for_prompt("Choose your apprentice")
+                    self.assertEqual(desktop.options, [("1", "Boy"), ("2", "Girl")])
+                    self.assertEqual(desktop._option_label(desktop.options[0]), "1. Boy")
                     desktop._submit("invalid")
                     wait_for_prompt("Choose your apprentice")
                     desktop._handle_event(pygame.event.Event(
                         pygame.MOUSEBUTTONDOWN, button=1, pos=desktop._option_rect(1).center,
                     ))
+                    wait_for_prompt("Choose Girl?")
+                    self.assertEqual(desktop.apprentice_style, "B")
+                    self.assertEqual(desktop.options, [("1", "Confirm"), ("2", "Back")])
+                    desktop._submit("invalid")
+                    wait_for_prompt("Choose Girl?")
+                    desktop._handle_event(pygame.event.Event(
+                        pygame.MOUSEBUTTONDOWN, button=1, pos=desktop._option_rect(1).center,
+                    ))
+                    wait_for_prompt("Choose your apprentice")
+                    desktop._submit("boy")
+                    wait_for_prompt("Choose Boy?")
+                    self.assertEqual(desktop.apprentice_style, "A")
+                    desktop._submit("back")
+                    wait_for_prompt("Choose your apprentice")
+                    desktop._submit("girl")
+                    wait_for_prompt("Choose Girl?")
+                    self.assertEqual(desktop.apprentice_style, "B")
+                    desktop._submit("confirm")
                     wait_for_prompt("tutorial")
                     self.assertEqual(desktop.apprentice_style, "B")
+                    self.assertEqual([desktop._option_label(option) for option in desktop._visible_options()],
+                                     ["Yes", "No"])
                     desktop._handle_event(pygame.event.Event(
                         pygame.MOUSEBUTTONDOWN, button=1, pos=(desktop.screen.get_width() - 100, 35),
                     ))
@@ -369,6 +425,14 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose an option")
                     self.assertEqual(desktop.scene_name, "hall")
                     self.assertFalse(any(parse_option(line) for line in desktop.messages))
+                    desktop._submit("2")
+                    wait_for_prompt("What would you like to buy")
+                    with patch.object(pygame.mouse, "get_pos", return_value=desktop._option_rect(0).center):
+                        self.assertIn("40% of maximum HP", " ".join(desktop._panel_lines()))
+                    with patch.object(pygame.mouse, "get_pos", return_value=desktop._option_rect(1).center):
+                        self.assertIn("6-10 damage", " ".join(desktop._panel_lines()))
+                    desktop._submit("7")
+                    wait_for_prompt("Choose an option")
                     long_choice = "A spell with important details " * 8
                     desktop._add_message(f"10. {long_choice}")
                     self.assertNotIn(f"10. {long_choice}", desktop.messages)
@@ -457,6 +521,123 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.bridge.close()
                     desktop.worker.join(timeout=2)
                     pygame.quit()
+
+    def test_defeat_frames_hold_until_restart_for_both_apprentices(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                desktop.intro_finished = True
+                for style, reduced_motion in (("A", False), ("B", True)):
+                    desktop.apprentice_style = style
+                    desktop.reduced_motion = reduced_motion
+                    desktop.scene_name = "exploration"
+                    desktop.enemy_name = "Hexfang Wolf"
+                    desktop._add_message("You have fallen in battle…")
+                    self.assertTrue(desktop.player_defeated)
+                    self.assertEqual(desktop.scene_name, "exploration")
+                    self.assertEqual(desktop.enemy_name, "Hexfang Wolf")
+                    desktop.player_animation.started = time.monotonic() - 3
+                    desktop._draw()
+                    self.assertEqual(desktop.player_animation.name, "defeat")
+                    atlas = desktop.apprentice_styles[style]
+                    self.assertIs(
+                        atlas.frame("defeat", desktop.player_animation.started,
+                                    desktop.player_animation.duration, time.monotonic(), reduced_motion),
+                        atlas.rows["defeat"][-1],
+                    )
+                    if not reduced_motion:
+                        desktop._toggle_reduced_motion()
+                        self.assertTrue(desktop.player_defeated)
+                        self.assertIs(atlas.frame("defeat", 0, 0, time.monotonic(), True),
+                                      atlas.rows["defeat"][-1])
+                    desktop._add_message("🏛️ You enter the Academy Main Hall.")
+                    self.assertFalse(desktop.player_defeated)
+                    self.assertEqual(desktop.scene_name, "hall")
+                    self.assertEqual(desktop.player_animation.name, "idle")
+                    self.assertEqual(desktop.enemy_name, "")
+            finally:
+                desktop.bridge.close()
+                pygame.quit()
+
+    def test_item_hover_and_focus_show_details_even_when_labels_fit(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                desktop.prompt = InputRequest("What would you like to buy")
+                desktop.options = [("1", "Potion (10 gems)"),
+                                   ("2", "Scroll of Flames (8 gems)"),
+                                   ("5", "Mana Regeneration Potion (15 gems)")]
+                for index, expected in ((0, "40% of maximum HP"),
+                                        (1, "6-10 damage"),
+                                        (2, "+2 bonus mana per turn for 3 turns")):
+                    self.assertTrue(desktop._option_label_fits(desktop.options[index]))
+                    with patch.object(pygame.mouse, "get_pos", return_value=desktop._option_rect(index).center):
+                        self.assertIn(expected, " ".join(desktop._panel_lines()))
+                desktop.prompt = InputRequest("Pick an item number")
+                desktop.options = [("3", "Minor Mana Potion (1 available)")]
+                desktop.focused_option = 0
+                with patch.object(pygame.mouse, "get_pos", return_value=(0, 0)):
+                    self.assertIn("+1 bonus mana per turn for 2 turns",
+                                  " ".join(desktop._panel_lines()))
+                desktop.prompt = InputRequest("Choose a scroll number")
+                desktop.options = [("1", "Scroll of Blizzard — 12-16 damage")]
+                with patch.object(pygame.mouse, "get_pos", return_value=(0, 0)):
+                    self.assertIn("weaken the next enemy attack", " ".join(desktop._panel_lines()))
+            finally:
+                desktop.bridge.close()
+                pygame.quit()
+
+    def test_real_battle_defeat_pose_remains_until_restart(self):
+        def gameplay():
+            game.reset_game()
+            game.mage.hp = 1
+            result = game.battle({"name": "Hexfang Wolf", "hp": 100, "atk": 100, "reward": 1})
+            if result == "defeat" and game.ask_to_restart():
+                game.main_hall()
+
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", gameplay):
+            desktop = AnimatedDesktopGame()
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    desktop._consume_events()
+                    if desktop.error:
+                        self.fail(desktop.error)
+                    if desktop.active_animation:
+                        desktop.active_animation.set()
+                        desktop.active_animation = None
+                    if desktop.prompt:
+                        if "restart" in desktop.prompt.prompt:
+                            break
+                        desktop._submit("2")
+                    time.sleep(0.01)
+                else:
+                    self.fail("Battle did not reach the restart prompt")
+                self.assertTrue(desktop.player_defeated)
+                self.assertEqual(desktop.scene_name, "exploration")
+                desktop.player_animation.started = time.monotonic() - 3
+                desktop._draw()
+                self.assertEqual(desktop.player_animation.name, "defeat")
+                desktop._submit("yes")
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    desktop._consume_events()
+                    if desktop.prompt and desktop.prompt.prompt == "Choose an option":
+                        break
+                    time.sleep(0.01)
+                else:
+                    self.fail("Restart did not return to the hall")
+                self.assertFalse(desktop.player_defeated)
+                self.assertEqual(desktop.scene_name, "hall")
+            finally:
+                desktop.bridge.close()
+                desktop.worker.join(timeout=2)
+                pygame.quit()
 
     def test_real_battle_runs_critical_and_phase_two_through_bridge(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)

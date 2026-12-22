@@ -501,7 +501,8 @@ class GameplayTests(BaseGameTest):
             game.shop()
         output = self.output.getvalue()
         self.assertIn("🏪 Academy Shop — Gems: 30\n--------------------", output)
-        self.assertIn("1. Potion — 10 gems\n\n2. Scroll of Flames — 8 gems", output)
+        self.assertIn("1. Potion — 10 gems\n   Restore 40% of maximum HP", output)
+        self.assertIn("\n\n2. Scroll of Flames — 8 gems\n   6-10 damage", output)
         self.assertIn("5. Mana Regeneration Potion — 15 gems", output)
         self.assertIn("6. Upgrade a spell (from 12 gems)\n\n7. Leave shop", output)
         self.assertIn("1. Spark — 12 gems\n   Damage: 2-4 | Mana: 2", output)
@@ -528,9 +529,30 @@ class GameplayTests(BaseGameTest):
         self.assertEqual(game.player["inventory"]["mana_potions"], 1)
         self.assertEqual(game.player["gems"], 5)
         self.assertIn(
-            "Mana Regeneration Potion — 15 gems +2 bonus mana per turn for 3 turns",
+            "Mana Regeneration Potion — 15 gems Gain +2 bonus mana per turn for 3 turns",
             " ".join(self.output.getvalue().split()),
         )
+
+    def test_scroll_details_appear_in_shop_inventory_and_combat(self):
+        with patch.object(game, "ask", return_value="7"):
+            game.shop()
+        shop = " ".join(self.output.getvalue().split())
+        self.assertIn("Scroll of Flames — 8 gems 6-10 damage", shop)
+        self.assertIn("Scroll of Frost — 8 gems 5-8 damage", shop)
+        self.assertIn("Scroll of Thunder — 10 gems 7-12 damage", shop)
+        self.assertIn("single use, no mana cost", shop)
+
+        self.output.seek(0)
+        self.output.truncate()
+        game.player["inventory"]["scrolls"] = ["Scroll of Meteor", "Scroll of Blizzard"]
+        game.show_status()
+        with patch.object(game, "ask", side_effect=["4", "0"]):
+            game.use_item()
+        output = " ".join(self.output.getvalue().split())
+        self.assertIn("Scroll of Meteor — 12-16 damage; burn for 1 damage per turn for 2 turns", output)
+        self.assertIn("Scroll of Blizzard — 12-16 damage; weaken the next enemy attack", output)
+        self.assertIn("chilled halves direct damage", output)
+        self.assertEqual(len(game.player["inventory"]["scrolls"]), 2)
 
     def test_shop_and_classroom_separate_lazerus_comments(self):
         print("Previous menu")

@@ -239,6 +239,8 @@ class SpriteAtlas:
     def frame(self, animation, started, duration, now, reduced_motion=False):
         frames = self.rows.get(animation, self.rows["idle"])
         if reduced_motion:
+            if animation == "defeat":
+                return frames[-1]
             return self.rows["idle"][0]
         if animation == "idle":
             index = int(now * 2.5) % len(frames)
@@ -330,6 +332,7 @@ class AnimatedDesktopGame:
         self.animation_started = 0.0
         self.animation_duration = 0.0
         self.player_animation = Animation()
+        self.player_defeated = False
         self.enemy_animation = Animation()
         self.enemy_name = ""
         self.enemy_hp = 0
@@ -389,13 +392,21 @@ class AnimatedDesktopGame:
                 self.bridge.say("Lazerus", prompt[len(prefix):])
                 answer = self.bridge.ask("What is your apprentice's name?")
                 while True:
-                    style = self.bridge.ask("Choose your apprentice: 1. A  2. B").strip().upper()
-                    if style in ("1", "A", "2", "B"):
-                        self.bridge.events.put(("appearance", "A" if style in ("1", "A") else "B"))
-                        break
-                    self.bridge.write_line("Please choose A or B (1 or 2).")
-                name_submitted = True
-                return answer
+                    style = self.bridge.ask("Choose your apprentice: 1. Boy  2. Girl").strip().lower()
+                    if style not in ("1", "boy", "a", "2", "girl", "b"):
+                        self.bridge.write_line("Please choose Boy or Girl (1 or 2).")
+                        continue
+                    boy = style in ("1", "boy", "a")
+                    self.bridge.events.put(("appearance", "A" if boy else "B"))
+                    label = "Boy" if boy else "Girl"
+                    while True:
+                        choice = self.bridge.ask(f"Choose {label}? 1. Confirm  2. Back").strip().lower()
+                        if choice in ("1", "confirm"):
+                            name_submitted = True
+                            return answer
+                        if choice in ("2", "back"):
+                            break
+                        self.bridge.write_line("Please choose Confirm or Back (1 or 2).")
             return self.bridge.ask(prompt)
 
         def lazerus_says(text):
@@ -544,6 +555,12 @@ class AnimatedDesktopGame:
             self.is_boss_encounter = True
         if "Academy Main Hall" in line or "Endless Ascendant Mode" in line:
             self.is_boss_encounter = False
+            if self.player_defeated:
+                self.player_defeated = False
+                self.player_animation = Animation()
+                self.enemy_name = ""
+                self.enemy_hp = self.enemy_max_hp = 0
+                self.enemy_clear_at = 0
             self._change_scene("hall")
         elif "Academy Shop" in line:
             self._change_scene("shop")
@@ -567,12 +584,9 @@ class AnimatedDesktopGame:
                 self.enemy_name = ""
                 self.enemy_hp = self.enemy_max_hp = 0
         elif "You have fallen in battle" in line:
-            if not self.reduced_motion:
-                self.player_animation.play("defeat", 0.8)
-                self.enemy_clear_at = time.monotonic() + 0.8
-            else:
-                self.enemy_name = ""
-                self.enemy_hp = self.enemy_max_hp = 0
+            self.player_defeated = True
+            self.player_animation.play("defeat", 0 if self.reduced_motion else 0.8)
+            self.enemy_clear_at = 0
         if self.enemy_clear_at:
             self._change_scene("hall", animate_player=False)
 
@@ -605,6 +619,8 @@ class AnimatedDesktopGame:
         self.reduced_motion = not self.reduced_motion
         if self.reduced_motion:
             self.player_animation = Animation()
+            if self.player_defeated:
+                self.player_animation.play("defeat", 0)
             self.enemy_animation = Animation()
             if self.active_animation:
                 self.active_animation.set()
@@ -764,28 +780,42 @@ class AnimatedDesktopGame:
                 for line in wrap_text(message, self.small_font, self._updates_rect().width)]
 
     def _option_label(self, option):
+        if option[0].lower() == option[1].lower():
+            return option[1]
         return f"{option[0]}. {option[1]}"
 
     def _option_label_fits(self, option):
         return self.small_font.size(self._option_label(option))[0] <= 426
+
+    def _option_detail_text(self, option):
+        if self.prompt and self.prompt.prompt in (
+                "What would you like to buy", "Pick an item number", "Choose a scroll number"):
+            for name in (*game.POTION_DESCRIPTIONS, *game.SCROLL_DATA):
+                if option[1] == name or option[1].startswith((name + " ", name + "(", name + "—")):
+                    detail = (game.POTION_DESCRIPTIONS[name] if name in game.POTION_DESCRIPTIONS
+                              else game.describe_scroll(name))
+                    return f"{self._option_label(option).split(' — ', 1)[0]} — {detail}"
+        if not self._option_label_fits(option):
+            return self._option_label(option)
+        return None
 
     def _detail_option(self):
         if self.prompt is None:
             return None
         for index, option in enumerate(self._visible_options()):
             if self._option_rect(index).collidepoint(pygame.mouse.get_pos()):
-                return option if not self._option_label_fits(option) else None
+                return option if self._option_detail_text(option) else None
         options = self._all_options()
         if self.focused_option is not None and self.focused_option < len(options):
             option = options[self.focused_option]
-            return option if not self._option_label_fits(option) else None
+            return option if self._option_detail_text(option) else None
         return None
 
     def _panel_lines(self):
         option = self._detail_option()
         if option:
             return ["Choice details:", ""] + wrap_text(
-                self._option_label(option), self.small_font, self._updates_rect().width
+                self._option_detail_text(option), self.small_font, self._updates_rect().width
             )
         return self._update_lines()
 
@@ -924,7 +954,8 @@ class AnimatedDesktopGame:
 
     def _draw_apprentice(self, center_x, floor_y, now):
         animation = self.player_animation
-        animation.update(now)
+        if not self.player_defeated:
+            animation.update(now)
         sprite = self.apprentice_styles[self.apprentice_style].frame(
             animation.name,
             animation.started,
@@ -1068,7 +1099,8 @@ class AnimatedDesktopGame:
             self.enemy_name = ""
             self.enemy_hp = self.enemy_max_hp = 0
             self.enemy_clear_at = 0
-        self.player_animation.update(now)
+        if not self.player_defeated:
+            self.player_animation.update(now)
         self.enemy_animation.update(now)
         self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
         if not self.intro_finished:
@@ -1132,7 +1164,7 @@ class AnimatedDesktopGame:
         hints = []
         if len(self._panel_lines()) > update_rect.height // self.small_font.get_linesize():
             hints.append("Scroll: wheel or Up/Down")
-        if self.prompt and any(not self._option_label_fits(option) for option in self._all_options()):
+        if self.prompt and any(self._option_detail_text(option) for option in self._all_options()):
             hints.append("Hover or Tab for details")
         if hints:
             self._draw_text(" | ".join(hints), (right.x + 18, right.y + 40), self.small_font, COLORS["ink"])

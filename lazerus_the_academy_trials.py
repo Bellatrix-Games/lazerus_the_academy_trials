@@ -456,6 +456,19 @@ SCROLL_EFFECTS = {
     "Scroll of Meteor": (("burn", 2, 1), "burn for 1 damage per turn for 2 turns"),
     "Scroll of Blizzard": (("freeze", 1, 0), "weaken the next enemy attack"),
 }
+POTION_DESCRIPTIONS = {
+    "Potion": "Restore 40% of maximum HP (at least 1), up to full HP. Cannot use at full HP. Single use; takes a combat turn.",
+    "Mana Regeneration Potion": "Gain +2 bonus mana per turn for 3 turns (3 total with normal recovery). Cannot use at full mana or while regeneration is active. Single use; takes a combat turn.",
+    "Minor Mana Potion": "Gain +1 bonus mana per turn for 2 turns (2 total with normal recovery). Cannot use at full mana or while regeneration is active. Single use; takes a combat turn.",
+}
+
+
+def describe_scroll(scroll):
+    low, high, _icon = SCROLL_DATA[scroll]
+    effect = f"; {SCROLL_EFFECTS[scroll][1]}" if scroll in SCROLL_EFFECTS else ""
+    return f"{low}-{high} damage{effect}, single use, no mana cost; chilled halves direct damage"
+
+
 DAMAGE_SPELLS = tuple(spell for spell, data in SPELL_DATA.items() if data[1] > 0)
 spell_upgrades = {spell: {"low": 0, "high": 0} for spell in DAMAGE_SPELLS}
 spell_training = {"Fireball": 0, "Ice Shard": 0}
@@ -631,9 +644,9 @@ def use_item(chilled=False):
         slow_print("You have no items to use!")
         return None
     slow_print("\nChoose an item:")
-    slow_print(f"1. Potion ({inventory['potions']} available)")
-    slow_print(f"2. Mana Regeneration Potion ({inventory['mana_potions']} available)")
-    slow_print(f"3. Minor Mana Potion ({inventory['minor_mana_potions']} available)")
+    slow_print(f"1. Potion ({inventory['potions']} available) — {POTION_DESCRIPTIONS['Potion']}")
+    slow_print(f"2. Mana Regeneration Potion ({inventory['mana_potions']} available) — {POTION_DESCRIPTIONS['Mana Regeneration Potion']}")
+    slow_print(f"3. Minor Mana Potion ({inventory['minor_mana_potions']} available) — {POTION_DESCRIPTIONS['Minor Mana Potion']}")
     slow_print("4. Scrolls")
     choice = ask("Pick an item number")
     if choice == "1":
@@ -663,9 +676,7 @@ def use_item(chilled=False):
             if scroll not in SCROLL_DATA:
                 slow_print(f"{index}. {scroll} — unknown effect")
                 continue
-            low, high, _icon = SCROLL_DATA[scroll]
-            effect = f"; {SCROLL_EFFECTS[scroll][1]}" if scroll in SCROLL_EFFECTS else ""
-            slow_print(f"{index}. {scroll} — {low}-{high} damage{effect}, single use")
+            slow_print(f"{index}. {scroll} — {describe_scroll(scroll)}")
         selected = ask("Choose a scroll number")
         if not selected.isdigit() or not 1 <= int(selected) <= len(inventory["scrolls"]):
             slow_print("Invalid scroll.")
@@ -955,13 +966,16 @@ def shop():
         section_header(f"🏪 Academy Shop — Gems: {player['gems']}")
         if slow_print is compact_print:
             for index, (name, cost, _purchase) in prices.items():
-                details = ["+2 bonus mana per turn for 3 turns"] if index == "5" else []
-                compact_menu_entry(index, name, cost, details)
+                detail = POTION_DESCRIPTIONS[name] if name in POTION_DESCRIPTIONS else describe_scroll(name)
+                compact_menu_entry(index, name, cost, [detail])
             compact_menu_entry("6", "Upgrade a spell (from 12 gems)", None, [])
             print()
             slow_print("7. Leave shop")
         else:
-            slow_print("1. Potion (10 gems)\n2. Scroll of Flames (8 gems)\n3. Scroll of Frost (8 gems)\n4. Scroll of Thunder (10 gems)\n5. Mana Regeneration Potion — 15 gems (+2 bonus mana per turn for 3 turns)\n6. Upgrade a spell (from 12 gems)\n7. Leave shop")
+            for index, (name, cost, _purchase) in prices.items():
+                detail = POTION_DESCRIPTIONS[name] if name in POTION_DESCRIPTIONS else describe_scroll(name)
+                slow_print(f"{index}. {name} ({cost} gems) — {detail}")
+            slow_print("6. Upgrade a spell (from 12 gems)\n7. Leave shop")
         choice = ask("What would you like to buy")
         if choice in prices:
             _name, cost, purchase = prices[choice]
@@ -1167,6 +1181,9 @@ def show_status():
                f"{player['inventory']['mana_potions']} Mana, "
                f"{player['inventory']['minor_mana_potions']} Minor Mana | "
                f"Scrolls: {len(player['inventory']['scrolls'])}")
+    for scroll in player["inventory"]["scrolls"]:
+        detail = describe_scroll(scroll) if scroll in SCROLL_DATA else "unknown effect"
+        slow_print(f"{scroll} — {detail}")
     if spellbook_state == "held":
         slow_print("Old spellbook: use in the classroom after learning Fireball or Ice Shard")
     slow_print("Spells: " + ", ".join(mage.spells))

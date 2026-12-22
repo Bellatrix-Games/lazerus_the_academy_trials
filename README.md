@@ -136,17 +136,18 @@ py .\desktop_game.py
 On macOS or Linux, use `python3` instead of `py` and forward slashes in paths.
 The desktop version uses the same gameplay and saves as the terminal version;
 save files are stored in the folder from which you run the game. Click choices
-or click the text box to type them and press Enter. Choose Apprentice A or B
-once after entering your name; that design stays selected for the session.
+or click the text box to type them and press Enter. Choose Boy or Girl after
+entering your name; preview your selection and confirm it, or go back to choose
+again. The confirmed design stays selected for the session.
 Press Space to skip an animation, or F2 to toggle reduced motion.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
-Hover over a shortened choice or use Tab to focus it and see its full details.
+Hover over an item or shortened choice, or use Tab to focus it, to see details.
 Press Enter to select a focused choice.
 Click or press Enter to advance dialogue. In the opening introduction, animated
 Lazerus greets the apprentice with a speech bubble; later dialogue uses banners.
 His dialogue uses a decorative serif font, with system font fallbacks.
-The apprentice initially uses design A until you choose A or B.
+The apprentice initially uses the boy design until you choose a design.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
@@ -159,6 +160,8 @@ The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full
 frame-by-frame animations. The desktop version is a playtest and still needs
 visual review and playtesting.
+When the apprentice falls in combat, their defeat pose remains visible until
+the game restarts. Reduced motion shows the final pose without animating it.
 
 ## How to Play
 
