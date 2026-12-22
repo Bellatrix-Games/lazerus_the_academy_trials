@@ -290,6 +290,18 @@ class AnimatedDesktopGame:
             ("idle", "walk", "cast", "hit", "victory", "defeat"),
             (220, 220),
         )
+        sheet = pygame.image.load(str(asset_directory / "animations" / "lazerus_actions.png")).convert_alpha()
+        frame_width = sheet.get_width() // SpriteAtlas.COLUMNS
+        frame_height = sheet.get_height() // SpriteAtlas.ROWS
+        # The victory poses sit lower than their grid row in this artwork.
+        self.lazerus_goodbye_frames = tuple(
+            pygame.transform.smoothscale(
+                sheet.subsurface((column * frame_width, 4 * frame_height + 38,
+                                  frame_width, frame_height + 8)),
+                (330, 340),
+            )
+            for column in range(2)
+        )
         self.monster_sprites = self._load_roster_sprites(
             asset_directory / "monsters",
             (monster["name"] for monster in game.MONSTERS),
@@ -853,6 +865,11 @@ class AnimatedDesktopGame:
         return self.dialogue is not None and self.dialogue.speaker == "Lazerus" and not self.intro_finished
 
     def _dialogue_pages(self):
+        if self.dialogue.speaker == "Credits":
+            width = min(self.screen.get_width() - 80, 760)
+            lines = wrap_text(self.dialogue.prompt, self.title_font, width - 60)
+            per_page = max(1, 100 // self.title_font.get_linesize())
+            return [lines[index:index + per_page] for index in range(0, len(lines), per_page)]
         intro = self._is_intro_dialogue()
         rect = self._intro_bubble_rect() if intro else self._dialogue_rect()
         font = self.lazerus_dialogue_font if self.dialogue.speaker == "Lazerus" else self.font
@@ -887,14 +904,6 @@ class AnimatedDesktopGame:
         rect = self._dialogue_rect()
         pygame.draw.rect(self.screen, COLORS["panel"], rect, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=12)
-        if self.dialogue.speaker == "Credits":
-            self._draw_text("Ending Credits", (rect.x + 20, rect.y + 12), self.font, COLORS["gold"])
-            self._draw_wrapped(self.dialogue.prompt, pygame.Rect(rect.x + 20, rect.y + 44,
-                                                               rect.width - 40, 68),
-                               self.font, COLORS["white"])
-            self._draw_text("Click or press Enter to continue", (rect.x + 20, rect.bottom - 23),
-                            self.small_font, COLORS["parchment"])
-            return
         portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion)
         self.screen.blit(portrait, (rect.x + 10, rect.y + 13))
         self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10),
@@ -1077,7 +1086,40 @@ class AnimatedDesktopGame:
             label += "..."
         self._draw_text(label, (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
 
+    def _credits_lazerus_frame(self, now):
+        index = 0 if self.reduced_motion else int(now * 2) % len(self.lazerus_goodbye_frames)
+        return self.lazerus_goodbye_frames[index]
+
+    def _draw_credits(self, now):
+        width, height = self.screen.get_size()
+        self._draw_background(pygame.Rect(0, 0, width, height))
+        panel = pygame.Rect(0, 55, min(width - 80, 760), 190)
+        panel.centerx = width // 2
+        pygame.draw.rect(self.screen, COLORS["panel"], panel, border_radius=18)
+        pygame.draw.rect(self.screen, COLORS["gold"], panel, 2, border_radius=18)
+        heading = "Ending Credits"
+        self._draw_text(heading, (panel.centerx - self.font.size(heading)[0] // 2, panel.y + 18),
+                        self.font, COLORS["gold"])
+        pages = self._dialogue_pages()
+        self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
+        for index, line in enumerate(pages[self.dialogue_page]):
+            self._draw_text(line, (panel.centerx - self.title_font.size(line)[0] // 2,
+                                   panel.y + 68 + index * self.title_font.get_linesize()),
+                            self.title_font, COLORS["white"])
+        sprite = self._credits_lazerus_frame(now)
+        self.screen.blit(sprite, sprite.get_rect(midbottom=(width // 2, height - 90)))
+        hint = "Click or press Enter to continue"
+        hint_rect = pygame.Rect(0, height - 64, self.small_font.size(hint)[0] + 24, 28)
+        hint_rect.centerx = width // 2
+        pygame.draw.rect(self.screen, COLORS["panel"], hint_rect, border_radius=8)
+        self._draw_text(hint, (width // 2 - self.small_font.size(hint)[0] // 2, height - 55),
+                        self.small_font, COLORS["white"])
+
     def _draw(self):
+        if self.dialogue is not None and self.dialogue.speaker == "Credits":
+            self._draw_credits(time.monotonic())
+            pygame.display.flip()
+            return
         width, height = self.screen.get_size()
         self.screen.fill(COLORS["background"])
         header = pygame.Rect(20, 16, width - 40, 42)

@@ -509,7 +509,23 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertIsNotNone(desktop.dialogue)
                         self.assertEqual(desktop.dialogue.speaker, "Credits")
                         self.assertEqual(desktop.dialogue.prompt, expected)
-                        desktop._draw()
+                        with patch.object(desktop, "_draw_credits", wraps=desktop._draw_credits) as credits, \
+                             patch.object(desktop, "_draw_apprentice") as apprentice, \
+                             patch.object(desktop, "_draw_dialogue") as dialogue:
+                            desktop._draw()
+                            credits.assert_called_once()
+                            apprentice.assert_not_called()
+                            dialogue.assert_not_called()
+                        self.assertIsNot(desktop._credits_lazerus_frame(0),
+                                         desktop._credits_lazerus_frame(0.6))
+                        for frame in desktop.lazerus_goodbye_frames:
+                            bounds = frame.get_bounding_rect(min_alpha=50)
+                            self.assertGreater(bounds.top, 0)
+                            self.assertLess(bounds.bottom, frame.get_height())
+                        desktop.reduced_motion = True
+                        self.assertIs(desktop._credits_lazerus_frame(0),
+                                      desktop._credits_lazerus_frame(0.6))
+                        desktop.reduced_motion = False
                         desktop._advance_dialogue()
                     desktop.worker.join(timeout=2)
                     desktop._consume_events()
