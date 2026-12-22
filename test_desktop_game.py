@@ -247,6 +247,11 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertLessEqual(bubble.width, 320)
                         self.assertLess(bubble.bottom, scene.bottom - 227)
                         self.assertTrue(bubble.left < scene.x + int(scene.width * 0.72) < bubble.right)
+                        for page in desktop._dialogue_pages():
+                            self.assertTrue(all(desktop.lazerus_dialogue_font.size(line)[0] <= bubble.width - 32
+                                                for line in page))
+                            self.assertLessEqual(32 + len(page) * desktop.lazerus_dialogue_font.get_linesize(),
+                                                 bubble.height - 23)
                         self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
                         with patch.object(desktop, "_draw_apprentice") as draw_apprentice, \
                              patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus, \
@@ -291,9 +296,13 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.dialogue = InputRequest("Later dialogue", "Lazerus")
                     desktop.intro_finished = True
                     with patch.object(desktop.lazerus_sprites, "frame",
-                                      wraps=desktop.lazerus_sprites.frame) as banner_portrait:
+                                      wraps=desktop.lazerus_sprites.frame) as banner_portrait, \
+                         patch.object(desktop, "_draw_text", wraps=desktop._draw_text) as draw_text:
                         desktop._draw()
                         banner_portrait.assert_called_once()
+                        self.assertTrue(any(call.args[0] == "Later dialogue"
+                                            and call.args[2] is desktop.lazerus_dialogue_font
+                                            for call in draw_text.call_args_list))
                     desktop.intro_finished = False
                     desktop.dialogue = None
                     desktop._handle_event(pygame.event.Event(pygame.TEXTINPUT, text="ignored"))

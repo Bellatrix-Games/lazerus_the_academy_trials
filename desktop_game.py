@@ -257,6 +257,9 @@ class AnimatedDesktopGame:
         self.font = pygame.font.SysFont("georgia", 18)
         self.small_font = pygame.font.SysFont("georgia", 15)
         self.title_font = pygame.font.SysFont("georgia", 28, bold=True)
+        dialogue_fonts = "palatino linotype,book antiqua,georgia,dejavuserif"
+        self.lazerus_dialogue_font = pygame.font.SysFont(dialogue_fonts, 20)
+        self.lazerus_name_font = pygame.font.SysFont(dialogue_fonts, 20, bold=True, italic=True)
         asset_directory = Path(__file__).resolve().parent / "assets"
         character_directory = asset_directory / "characters"
         apprentice_rows = ("idle", "walk", "cast", "hit", "victory", "defeat")
@@ -809,8 +812,8 @@ class AnimatedDesktopGame:
     def _intro_bubble_rect(self):
         scene = self._scene_rect()
         width = min(320, scene.width - 24)
-        lines = wrap_text(self.dialogue.prompt, self.font, width - 32)
-        height = 66 + min(3, len(lines)) * self.font.get_linesize()
+        lines = wrap_text(self.dialogue.prompt, self.lazerus_dialogue_font, width - 32)
+        height = 66 + min(3, len(lines)) * self.lazerus_dialogue_font.get_linesize()
         anchor_x = scene.x + int(scene.width * 0.72)
         x = max(scene.x + 12, min(scene.right - 12 - width, anchor_x - width * 2 // 3))
         y = max(scene.y + 12, scene.bottom - 260 - height - 16)
@@ -822,8 +825,9 @@ class AnimatedDesktopGame:
     def _dialogue_pages(self):
         intro = self._is_intro_dialogue()
         rect = self._intro_bubble_rect() if intro else self._dialogue_rect()
-        lines = wrap_text(self.dialogue.prompt, self.font, rect.width - (32 if intro else 156))
-        per_page = max(1, (rect.height - 66) // self.font.get_linesize())
+        font = self.lazerus_dialogue_font if self.dialogue.speaker == "Lazerus" else self.font
+        lines = wrap_text(self.dialogue.prompt, font, rect.width - (32 if intro else 156))
+        per_page = max(1, (rect.height - 66) // font.get_linesize())
         return [lines[index:index + per_page] for index in range(0, len(lines), per_page)]
 
     def _draw_dialogue(self, now):
@@ -841,12 +845,12 @@ class AnimatedDesktopGame:
                                  (tip[0], tip[1] - 4)])
             pygame.draw.rect(self.screen, COLORS["parchment"], rect, border_radius=16)
             pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=16)
-            self._draw_text("Lazerus", (rect.x + 16, rect.y + 8), self.font, COLORS["ink"])
+            self._draw_text("Lazerus", (rect.x + 16, rect.y + 8), self.lazerus_name_font, COLORS["ink"])
             pages = self._dialogue_pages()
             self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
             for index, line in enumerate(pages[self.dialogue_page]):
-                self._draw_text(line, (rect.x + 16, rect.y + 32 + index * self.font.get_linesize()),
-                                self.font, COLORS["ink"])
+                self._draw_text(line, (rect.x + 16, rect.y + 32 + index * self.lazerus_dialogue_font.get_linesize()),
+                                self.lazerus_dialogue_font, COLORS["ink"])
             self._draw_text("Click or Enter", (rect.x + 16, rect.bottom - 23),
                             self.small_font, COLORS["ink"])
             return
@@ -863,12 +867,13 @@ class AnimatedDesktopGame:
             return
         portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion)
         self.screen.blit(portrait, (rect.x + 10, rect.y + 13))
-        self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10), self.font, COLORS["gold"])
+        self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10),
+                        self.lazerus_name_font, COLORS["gold"])
         pages = self._dialogue_pages()
         self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
         for index, line in enumerate(pages[self.dialogue_page]):
-            self._draw_text(line, (rect.x + 140, rect.y + 34 + index * self.font.get_linesize()),
-                            self.font, COLORS["white"])
+            self._draw_text(line, (rect.x + 140, rect.y + 34 + index * self.lazerus_dialogue_font.get_linesize()),
+                            self.lazerus_dialogue_font, COLORS["white"])
         self._draw_text("Click or press Enter to continue", (rect.x + 140, rect.bottom - 23),
                         self.small_font, COLORS["parchment"])
 

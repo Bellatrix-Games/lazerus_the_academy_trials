@@ -145,6 +145,7 @@ Hover over a shortened choice or use Tab to focus it and see its full details.
 Press Enter to select a focused choice.
 Click or press Enter to advance dialogue. In the opening introduction, animated
 Lazerus greets the apprentice with a speech bubble; later dialogue uses banners.
+His dialogue uses a decorative serif font, with system font fallbacks.
 The apprentice initially uses design A until you choose A or B.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
