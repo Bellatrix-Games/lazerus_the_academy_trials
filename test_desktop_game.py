@@ -17,6 +17,7 @@ if HAS_PYGAME:
     from desktop_game import (
         Animation,
         AnimatedDesktopGame,
+        CREDITS_GOODBYE,
         GameBridge,
         GameWindowClosed,
         InputRequest,
@@ -499,7 +500,7 @@ class DesktopGameTests(unittest.TestCase):
                     self.assertTrue(any(f"Game loaded from {autosave}" in line for line in desktop.messages))
                     desktop._submit("7")
                     for expected in (game.GAME_NAME, "Created by: Bellatrix Games",
-                                     "Thanks for playing! Goodbye, apprentice."):
+                                     CREDITS_GOODBYE):
                         deadline = time.monotonic() + 5
                         while time.monotonic() < deadline:
                             desktop._consume_events()
@@ -511,17 +512,27 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertEqual(desktop.dialogue.prompt, expected)
                         with patch.object(desktop, "_draw_credits", wraps=desktop._draw_credits) as credits, \
                              patch.object(desktop, "_draw_apprentice") as apprentice, \
-                             patch.object(desktop, "_draw_dialogue") as dialogue:
+                             patch.object(desktop, "_draw_dialogue") as dialogue, \
+                             patch.object(desktop, "_credits_lazerus_frame",
+                                          wraps=desktop._credits_lazerus_frame) as wave:
                             desktop._draw()
                             credits.assert_called_once()
                             apprentice.assert_not_called()
                             dialogue.assert_not_called()
+                            if expected == CREDITS_GOODBYE:
+                                wave.assert_not_called()
+                            else:
+                                wave.assert_called_once()
                         self.assertIsNot(desktop._credits_lazerus_frame(0),
                                          desktop._credits_lazerus_frame(0.6))
                         for frame in desktop.lazerus_goodbye_frames:
                             bounds = frame.get_bounding_rect(min_alpha=50)
                             self.assertGreater(bounds.top, 0)
                             self.assertLess(bounds.bottom, frame.get_height())
+                        peace = desktop.lazerus_peace_sprite
+                        bounds = peace.get_bounding_rect(min_alpha=50)
+                        self.assertGreater(bounds.top, 0)
+                        self.assertLess(bounds.bottom, peace.get_height())
                         desktop.reduced_motion = True
                         self.assertIs(desktop._credits_lazerus_frame(0),
                                       desktop._credits_lazerus_frame(0.6))

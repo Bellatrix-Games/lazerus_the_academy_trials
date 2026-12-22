@@ -20,6 +20,7 @@ import lazerus_the_academy_trials as game
 
 WIDTH, HEIGHT = 1280, 760
 FPS = 60
+CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
@@ -302,6 +303,13 @@ class AnimatedDesktopGame:
             )
             for column in range(2)
         )
+        peace = pygame.image.load(str(asset_directory / "animations" / "lazerus_peace.png")).convert_alpha()
+        bounds = peace.get_bounding_rect(min_alpha=10).inflate(24, 24).clip(peace.get_rect())
+        peace = peace.subsurface(bounds)
+        scale = min(330 / peace.get_width(), 340 / peace.get_height())
+        self.lazerus_peace_sprite = pygame.transform.smoothscale(
+            peace, (round(peace.get_width() * scale), round(peace.get_height() * scale))
+        )
         self.monster_sprites = self._load_roster_sprites(
             asset_directory / "monsters",
             (monster["name"] for monster in game.MONSTERS),
@@ -451,7 +459,7 @@ class AnimatedDesktopGame:
         game.accent_print = lambda text, _color: self.bridge.write_line(text)
         def closing_credits():
             for text in (game.GAME_NAME, "Created by: Bellatrix Games",
-                         "Thanks for playing! Goodbye, apprentice."):
+                         CREDITS_GOODBYE):
                 self.bridge.say("Credits", text)
 
         game.closing_credits = closing_credits
@@ -1106,7 +1114,8 @@ class AnimatedDesktopGame:
             self._draw_text(line, (panel.centerx - self.title_font.size(line)[0] // 2,
                                    panel.y + 68 + index * self.title_font.get_linesize()),
                             self.title_font, COLORS["white"])
-        sprite = self._credits_lazerus_frame(now)
+        sprite = (self.lazerus_peace_sprite if self.dialogue.prompt == CREDITS_GOODBYE
+                  else self._credits_lazerus_frame(now))
         self.screen.blit(sprite, sprite.get_rect(midbottom=(width // 2, height - 90)))
         hint = "Click or press Enter to continue"
         hint_rect = pygame.Rect(0, height - 64, self.small_font.size(hint)[0] + 24, 28)
