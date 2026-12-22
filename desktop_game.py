@@ -806,13 +806,50 @@ class AnimatedDesktopGame:
         scene = self._scene_rect()
         return pygame.Rect(scene.x + 12, scene.y + 12, scene.width - 24, 146)
 
+    def _intro_bubble_rect(self):
+        scene = self._scene_rect()
+        width = min(320, scene.width - 24)
+        lines = wrap_text(self.dialogue.prompt, self.font, width - 32)
+        height = 66 + min(3, len(lines)) * self.font.get_linesize()
+        anchor_x = scene.x + int(scene.width * 0.72)
+        x = max(scene.x + 12, min(scene.right - 12 - width, anchor_x - width * 2 // 3))
+        y = max(scene.y + 12, scene.bottom - 260 - height - 16)
+        return pygame.Rect(x, y, width, height)
+
+    def _is_intro_dialogue(self):
+        return self.dialogue is not None and self.dialogue.speaker == "Lazerus" and not self.intro_finished
+
     def _dialogue_pages(self):
-        rect = self._dialogue_rect()
-        lines = wrap_text(self.dialogue.prompt, self.font, rect.width - 156)
+        intro = self._is_intro_dialogue()
+        rect = self._intro_bubble_rect() if intro else self._dialogue_rect()
+        lines = wrap_text(self.dialogue.prompt, self.font, rect.width - (32 if intro else 156))
         per_page = max(1, (rect.height - 66) // self.font.get_linesize())
         return [lines[index:index + per_page] for index in range(0, len(lines), per_page)]
 
     def _draw_dialogue(self, now):
+        if self._is_intro_dialogue():
+            rect = self._intro_bubble_rect()
+            scene = self._scene_rect()
+            anchor_x = scene.x + int(scene.width * 0.72)
+            tip = (anchor_x, scene.bottom - 227)
+            pygame.draw.polygon(self.screen, COLORS["gold"],
+                                [(anchor_x - 17, rect.bottom - 2),
+                                 (anchor_x + 17, rect.bottom - 2), tip])
+            pygame.draw.polygon(self.screen, COLORS["parchment"],
+                                [(anchor_x - 12, rect.bottom - 3),
+                                 (anchor_x + 12, rect.bottom - 3),
+                                 (tip[0], tip[1] - 4)])
+            pygame.draw.rect(self.screen, COLORS["parchment"], rect, border_radius=16)
+            pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=16)
+            self._draw_text("Lazerus", (rect.x + 16, rect.y + 8), self.font, COLORS["ink"])
+            pages = self._dialogue_pages()
+            self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
+            for index, line in enumerate(pages[self.dialogue_page]):
+                self._draw_text(line, (rect.x + 16, rect.y + 32 + index * self.font.get_linesize()),
+                                self.font, COLORS["ink"])
+            self._draw_text("Click or Enter", (rect.x + 16, rect.bottom - 23),
+                            self.small_font, COLORS["ink"])
+            return
         rect = self._dialogue_rect()
         pygame.draw.rect(self.screen, COLORS["panel"], rect, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=12)

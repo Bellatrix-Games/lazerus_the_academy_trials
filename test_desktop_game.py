@@ -240,13 +240,21 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertEqual(desktop.dialogue.prompt, expected)
                         self.assertIsNone(desktop.prompt)
                         self.assertFalse(desktop.intro_finished)
-                        self.assertLess(desktop._dialogue_rect().bottom, desktop._scene_rect().centery + 10)
+                        self.assertTrue(desktop._is_intro_dialogue())
+                        scene = desktop._scene_rect()
+                        bubble = desktop._intro_bubble_rect()
+                        self.assertTrue(scene.contains(bubble))
+                        self.assertLessEqual(bubble.width, 320)
+                        self.assertLess(bubble.bottom, scene.bottom - 227)
+                        self.assertTrue(bubble.left < scene.x + int(scene.width * 0.72) < bubble.right)
                         self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
                         with patch.object(desktop, "_draw_apprentice") as draw_apprentice, \
-                             patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus:
+                             patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus, \
+                             patch.object(desktop.lazerus_sprites, "frame") as banner_portrait:
                             desktop._draw()
                             draw_apprentice.assert_called_once()
                             draw_lazerus.assert_called_once()
+                            banner_portrait.assert_not_called()
                         if index % 2:
                             desktop._handle_event(pygame.event.Event(
                                 pygame.MOUSEBUTTONDOWN, button=1, pos=(50, 50),
@@ -267,6 +275,12 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.dialogue = InputRequest("Long dialogue " * 80, "Lazerus")
                     pages = desktop._dialogue_pages()
                     self.assertGreater(len(pages), 1)
+                    self.assertEqual(" ".join(line for page in pages for line in page),
+                                     desktop.dialogue.prompt.strip())
+                    desktop._handle_event(pygame.event.Event(pygame.VIDEORESIZE, w=1100, h=720))
+                    self.assertTrue(desktop._scene_rect().contains(desktop._intro_bubble_rect()))
+                    desktop._draw()
+                    pages = desktop._dialogue_pages()
                     for _ in pages[:-1]:
                         desktop._advance_dialogue()
                         self.assertIsNotNone(desktop.dialogue)
@@ -274,6 +288,14 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._advance_dialogue()
                     self.assertTrue(request.ready.is_set())
                     self.assertIsNone(desktop.dialogue)
+                    desktop.dialogue = InputRequest("Later dialogue", "Lazerus")
+                    desktop.intro_finished = True
+                    with patch.object(desktop.lazerus_sprites, "frame",
+                                      wraps=desktop.lazerus_sprites.frame) as banner_portrait:
+                        desktop._draw()
+                        banner_portrait.assert_called_once()
+                    desktop.intro_finished = False
+                    desktop.dialogue = None
                     desktop._handle_event(pygame.event.Event(pygame.TEXTINPUT, text="ignored"))
                     self.assertEqual(desktop.input_text, "")
                     desktop._handle_event(pygame.event.Event(

@@ -143,9 +143,9 @@ For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
 Hover over a shortened choice or use Tab to focus it and see its full details.
 Press Enter to select a focused choice.
-Lazerus speaks in dialogue banners at the top of the scene: click or press Enter to advance each
-message. In the opening introduction, animated Lazerus greets the apprentice
-in the scene. The apprentice initially uses design A until you choose A or B.
+Click or press Enter to advance dialogue. In the opening introduction, animated
+Lazerus greets the apprentice with a speech bubble; later dialogue uses banners.
+The apprentice initially uses design A until you choose A or B.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
