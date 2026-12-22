@@ -141,7 +141,8 @@ designs, press Space to skip an animation, or F2 to toggle reduced motion.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
 Lazerus speaks in dialogue banners: click or press Enter to advance each
-message. The opening introduction is presented one beat at a time.
+message. The opening introduction is presented one beat at a time, and the
+apprentice appears after the greeting. Completed dialogue remains in the journal.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full

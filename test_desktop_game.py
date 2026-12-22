@@ -200,7 +200,11 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertIsNotNone(desktop.dialogue)
                         self.assertEqual(desktop.dialogue.prompt, expected)
                         self.assertIsNone(desktop.prompt)
-                        desktop._draw()
+                        self.assertFalse(desktop.intro_finished)
+                        self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
+                        with patch.object(desktop, "_draw_apprentice") as draw_apprentice:
+                            desktop._draw()
+                            draw_apprentice.assert_not_called()
                         if index % 2:
                             desktop._handle_event(pygame.event.Event(
                                 pygame.MOUSEBUTTONDOWN, button=1, pos=(50, 50),
@@ -209,8 +213,10 @@ class DesktopGameTests(unittest.TestCase):
                             desktop._handle_event(pygame.event.Event(
                                 pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r",
                             ))
+                        self.assertIn(f"Lazerus: {expected}", desktop.messages)
 
                     wait_for_prompt("apprentice's name")
+                    self.assertFalse(desktop.intro_finished)
                     width = desktop._dialogue_rect().width - 156
                     long_word = "x" * 200
                     wrapped = wrap_text(long_word, desktop.font, width)
@@ -230,6 +236,10 @@ class DesktopGameTests(unittest.TestCase):
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
                     wait_for_prompt("tutorial")
+                    self.assertTrue(desktop.intro_finished)
+                    with patch.object(desktop, "_draw_apprentice") as draw_apprentice:
+                        desktop._draw()
+                        draw_apprentice.assert_called_once()
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")
                     self.assertEqual([number for number, _ in desktop._visible_options()],

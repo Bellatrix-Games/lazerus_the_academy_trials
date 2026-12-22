@@ -301,6 +301,7 @@ class AnimatedDesktopGame:
         self.prompt = None
         self.dialogue = None
         self.dialogue_page = 0
+        self.intro_finished = False
         self.prompt_animation_started = 0.0
         self.input_text = ""
         self.active_animation = None
@@ -350,16 +351,28 @@ class AnimatedDesktopGame:
         }
         output = OutputStream(self.bridge)
         game.print = output.print
+        name_submitted = False
+        greeting_finished = False
 
         def ask(prompt):
+            nonlocal name_submitted
             prefix = "🧙 Lazerus: "
             if prompt.startswith(prefix):
                 self.bridge.say("Lazerus", prompt[len(prefix):])
-                return self.bridge.ask("What is your apprentice's name?")
+                answer = self.bridge.ask("What is your apprentice's name?")
+                name_submitted = True
+                return answer
             return self.bridge.ask(prompt)
 
+        def lazerus_says(text):
+            nonlocal greeting_finished
+            self.bridge.say("Lazerus", text)
+            if name_submitted and not greeting_finished:
+                greeting_finished = True
+                self.bridge.events.put(("intro-finished",))
+
         game.ask = ask
-        game.lazerus_says = lambda text: self.bridge.say("Lazerus", text)
+        game.lazerus_says = lazerus_says
         game.LAZERUS_INTRO = tuple((beat,) for section in game.LAZERUS_INTRO for beat in section)
         game.slow_print = lambda text, delay=0: self.bridge.write_line(text)
         game.animate_resource = lambda *args, **kwargs: None
@@ -411,7 +424,8 @@ class AnimatedDesktopGame:
             elif event[0] == "dialogue":
                 self.dialogue = event[1]
                 self.dialogue_page = 0
-                self._add_message(f"{self.dialogue.speaker}: {self.dialogue.prompt}")
+            elif event[0] == "intro-finished":
+                self.intro_finished = True
             elif event[0] == "animation":
                 _, name, details, finished = event
                 self.active_animation = finished
@@ -547,6 +561,7 @@ class AnimatedDesktopGame:
             request = self.dialogue
             self.dialogue = None
             self.dialogue_page = 0
+            self._add_message(f"{request.speaker}: {request.prompt}")
             self.bridge.answer(request, "")
 
     def _handle_event(self, event):
@@ -841,7 +856,8 @@ class AnimatedDesktopGame:
             self.enemy_clear_at = 0
         self.player_animation.update(now)
         self.enemy_animation.update(now)
-        self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        if self.intro_finished:
+            self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
