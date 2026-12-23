@@ -56,6 +56,24 @@ class DesktopGameTests(unittest.TestCase):
         animation.update(animation.started + 2)
         self.assertEqual(animation.name, "idle")
 
+    def test_apprentice_visible_feet_are_aligned_to_floor(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((300, 300), pygame.SRCALPHA)
+        desktop.player_animation = Animation()
+        desktop.player_defeated = False
+        desktop.apprentice_style = "A"
+        desktop.reduced_motion = False
+        sprite = pygame.Surface((40, 40), pygame.SRCALPHA)
+        pygame.draw.rect(sprite, (255, 255, 255, 255), (10, 5, 20, 20))
+        atlas = SpriteAtlas.__new__(SpriteAtlas)
+        atlas.rows = {"idle": (sprite,)}
+        desktop.apprentice_styles = {"A": atlas}
+
+        desktop._draw_apprentice(150, 200, 0)
+
+        self.assertEqual(desktop.screen.get_at((150, 204))[:3], (255, 255, 255))
+        self.assertNotEqual(desktop.screen.get_at((150, 205))[:3], (255, 255, 255))
+
     def test_lazerus_intro_uses_slow_idle_and_reduced_motion_is_still(self):
         atlas = SpriteAtlas.__new__(SpriteAtlas)
         atlas.rows = {"idle": tuple(pygame.Surface((10, 10)) for _ in range(4))}
@@ -245,6 +263,11 @@ class DesktopGameTests(unittest.TestCase):
                 name = desktop.bridge.events.get(timeout=2)
                 self.assertEqual(name[0], "prompt")
                 desktop.bridge.answer(name[1], "Rory")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("fitting-room", True))
+                mirror = desktop.bridge.events.get(timeout=2)
+                self.assertEqual(mirror[0], "dialogue")
+                self.assertIn("magic mirror", mirror[1].prompt)
+                desktop.bridge.answer(mirror[1], "")
                 selection = desktop.bridge.events.get(timeout=2)
                 self.assertIn("Boy", selection[1].prompt)
                 desktop.bridge.answer(selection[1], "1")
@@ -266,6 +289,7 @@ class DesktopGameTests(unittest.TestCase):
                 robe_confirmation = desktop.bridge.events.get(timeout=2)
                 self.assertIn("Choose Light robes?", robe_confirmation[1].prompt)
                 desktop.bridge.answer(robe_confirmation[1], "1")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("fitting-room", False))
                 self.assertEqual(desktop.bridge.events.get(timeout=2)[0], "finished")
                 worker.join(timeout=2)
                 self.assertEqual(answers, ["Rory"])
@@ -385,6 +409,7 @@ class DesktopGameTests(unittest.TestCase):
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
                     wait_for_prompt("Choose your apprentice")
+                    self.assertEqual(desktop.scene_name, "fitting_room")
                     self.assertEqual(desktop.options, [("1", "Boy"), ("2", "Girl")])
                     self.assertEqual(desktop._option_label(desktop.options[0]), "1. Boy")
                     desktop._submit("invalid")
@@ -394,7 +419,7 @@ class DesktopGameTests(unittest.TestCase):
                     ))
                     wait_for_prompt("Choose Girl?")
                     self.assertEqual(desktop.apprentice_style, "B")
-                    self.assertEqual(desktop.options, [("1", "Confirm"), ("2", "Back")])
+                    self.assertEqual(desktop.options, [("1", "Perfect!"), ("2", "Try another look")])
                     desktop._submit("invalid")
                     wait_for_prompt("Choose Girl?")
                     desktop._handle_event(pygame.event.Event(
@@ -440,6 +465,7 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._submit("confirm")
                     wait_for_prompt("tutorial")
                     self.assertEqual(desktop.apprentice_style, "B")
+                    self.assertEqual(desktop.scene_name, "exterior")
                     self.assertEqual((desktop.apprentice_hair, desktop.apprentice_robe), ("Red", "Dark"))
                     self.assertEqual([desktop._option_label(option) for option in desktop._visible_options()],
                                      ["Yes", "No"])

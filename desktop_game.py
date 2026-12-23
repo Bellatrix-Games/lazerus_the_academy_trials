@@ -333,6 +333,7 @@ class AnimatedDesktopGame:
         background_directory = asset_directory / "backgrounds"
         self.backgrounds = {
             "exterior": pygame.image.load(background_directory / "academy_exterior.png").convert(),
+            "fitting_room": pygame.image.load(background_directory / "academy_fitting_room.png").convert(),
             "hall": pygame.image.load(background_directory / "academy_main_hall.png").convert(),
             "classroom": pygame.image.load(background_directory / "spell_classroom.png").convert(),
             "shop": pygame.image.load(background_directory / "academy_shop.png").convert(),
@@ -433,6 +434,11 @@ class AnimatedDesktopGame:
             if prompt.startswith(prefix):
                 self.bridge.say("Lazerus", prompt[len(prefix):])
                 answer = self.bridge.ask("What is your apprentice's name?")
+                self.bridge.events.put(("fitting-room", True))
+                self.bridge.say(
+                    "Lazerus",
+                    "Step up to the magic mirror, apprentice! Let's find a look worthy of the Academy.",
+                )
                 hair, robe = "Brown", "Dark"
                 step = "style"
                 while True:
@@ -480,18 +486,19 @@ class AnimatedDesktopGame:
                         description = {"confirm-style": label, "confirm-hair": f"{hair} hair",
                                        "confirm-robe": f"{robe} robes"}[step]
                         choice = self.bridge.ask(
-                            f"Choose {description}? 1. Confirm  2. Back"
+                            f"Choose {description}? 1. Perfect!  2. Try another look"
                         ).strip().lower()
-                        if choice in ("2", "back"):
+                        if choice in ("2", "back", "try another look"):
                             step = {"confirm-style": "style", "confirm-hair": "hair",
                                     "confirm-robe": "robe"}[step]
-                        elif choice in ("1", "confirm"):
+                        elif choice in ("1", "confirm", "perfect", "perfect!"):
                             if step == "confirm-robe":
+                                self.bridge.events.put(("fitting-room", False))
                                 name_submitted = True
                                 return answer
                             step = "hair" if step == "confirm-style" else "robe"
                         else:
-                            self.bridge.write_line("Please choose Confirm or Back (1 or 2).")
+                            self.bridge.write_line("Please choose Perfect! or Try another look (1 or 2).")
             return self.bridge.ask(prompt)
 
         def lazerus_says(text):
@@ -570,6 +577,8 @@ class AnimatedDesktopGame:
                 self.intro_finished = True
             elif event[0] == "appearance":
                 self._set_appearance(*event[1:])
+            elif event[0] == "fitting-room":
+                self._change_scene("fitting_room" if event[1] else "exterior", animate_player=False)
             elif event[0] == "animation":
                 _, name, details, finished = event
                 self.active_animation = finished
@@ -1051,6 +1060,7 @@ class AnimatedDesktopGame:
             self.reduced_motion,
         )
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+        rect.bottom += sprite.get_height() - sprite.get_bounding_rect(min_alpha=32).bottom
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
         self.screen.blit(sprite, rect)
 
