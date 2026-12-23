@@ -21,7 +21,16 @@ import lazerus_the_academy_trials as game
 WIDTH, HEIGHT = 1280, 760
 FPS = 60
 SCROLL_DURATION = 2.2
-SCROLL_FLIPPED = {"Scroll of Meteor", "Scroll of Blizzard"}  # projectile art faces left
+SCROLL_FLIPPED = set()  # projectile art faces right
+SPELL_EFFECTS = {
+    "Spark": ("spark", "attack", 0.9), "Advanced Spark": ("spark", "attack", 1.1),
+    "Mana Leech": ("spark", "attack", 0.9), "Searing Rune": ("fire", "attack", 0.9),
+    "Fireball": ("fire", "attack", 1.0), "Inferno": ("fire", "attack", 1.15),
+    "Hellfire": ("fire", "attack", 1.3), "Ice Shard": ("ice", "attack", 0.95),
+    "Glacial Spike": ("ice", "attack", 1.1), "Absolute Zero": ("ice", "attack", 1.3),
+    "Minor Mend": ("heal", "self", 1.0), "Greater Restore": ("heal", "self", 1.2),
+    "Reflect": ("ward", "front", 1.0), "Dodge": ("ward", "back", 1.0),
+}
 SCROLL_STAGES = ((0.0, 0.20), (0.20, 0.38), (0.38, 0.62), (0.62, 0.74), (0.74, 0.88), (0.88, 1.0))
 CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
 CREDITS_CARDS = (game.GAME_NAME, "Created by: Bellatrix Games", CREDITS_GOODBYE)
@@ -345,11 +354,11 @@ class AnimatedDesktopGame:
         }
         self.background_cache_key = None
         self.background_cache_surface = None
-        self.spell_scene_directory = asset_directory / "spell_scenes"
+        self.spell_effect_directory = asset_directory / "spell_effects"
         self.scroll_effect_directory = asset_directory / "scroll_effects"
-        self.scroll_sheets = {}
-        self.spell_scene_cache_key = None
-        self.spell_scene_cache_surface = None
+        self.effect_sheets = {}
+        self.player_rect = None
+        self.enemy_rect = None
         self.bridge = GameBridge()
         self.messages = []
         self.update_scroll = 0
@@ -1072,6 +1081,7 @@ class AnimatedDesktopGame:
         rect.bottom += sprite.get_height() - sprite.get_bounding_rect(min_alpha=32).bottom
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
         self.screen.blit(sprite, rect)
+        self.player_rect = sprite.get_bounding_rect(min_alpha=32).move(rect.topleft)
 
     def _draw_lazerus_intro(self, center_x, floor_y, now):
         sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0.5)
@@ -1080,6 +1090,7 @@ class AnimatedDesktopGame:
         self.screen.blit(sprite, rect)
 
     def _draw_enemy(self, center_x, floor_y, now):
+        self.enemy_rect = None
         if not self.enemy_name:
             return
         animation = self.enemy_animation
@@ -1101,6 +1112,7 @@ class AnimatedDesktopGame:
             rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
             pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
             self.screen.blit(sprite, rect)
+            self.enemy_rect = sprite.get_bounding_rect(min_alpha=32).move(rect.topleft)
             self._draw_text(self.enemy_name, (center_x - 85, floor_y - 132), self.small_font, COLORS["white"])
             return
         bounce = math.sin(now * 3.2) * 5 if animation.name == "idle" and not self.reduced_motion else 0
@@ -1114,6 +1126,7 @@ class AnimatedDesktopGame:
         if sprite:
             rect = sprite.get_rect(midbottom=(x, y + 5))
             self.screen.blit(sprite, rect)
+            self.enemy_rect = sprite.get_bounding_rect(min_alpha=32).move(rect.topleft)
             self._draw_text(
                 self.enemy_name,
                 (x - 105, rect.top - self.small_font.get_linesize() - 4),
@@ -1139,87 +1152,101 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
-    def _draw_spell_cut_in(self, scene, now):
-        if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
-            return
-        progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
-        spell = self.animation_note
-        key = (spell, scene.size)
-        if key != self.spell_scene_cache_key:
-            path = self.spell_scene_directory / f"{asset_slug(spell)}.jpg"
-            image = pygame.image.load(str(path)).convert()
-            scale = max(scene.width / image.get_width(), scene.height / image.get_height()) * 1.08
-            size = (math.ceil(image.get_width() * scale), math.ceil(image.get_height() * scale))
-            self.spell_scene_cache_surface = pygame.transform.smoothscale(image, size)
-            self.spell_scene_cache_key = key
-        image = self.spell_scene_cache_surface
-        offset_x = round((image.get_width() - scene.width) * progress)
-        offset_y = round((image.get_height() - scene.height) * (1 - progress))
-        old_clip = self.screen.get_clip()
-        self.screen.set_clip(scene)
-        self.screen.blit(image, (scene.x - offset_x, scene.y - offset_y))
-        family = game.spell_family(spell)
-        color = ((255, 156, 70) if family == "Fireball" or spell == "Searing Rune" else
-                 (134, 224, 255) if family == "Ice Shard" else
-                 (165, 255, 153) if spell in ("Minor Mend", "Greater Restore") else
-                 COLORS["violet_light"])
-        for index in range(8):
-            x = scene.x + int(scene.width * ((index * 0.37 + progress * 0.08) % 1))
-            y = scene.y + int(scene.height * ((index * 0.23 - progress * 0.18) % 1))
-            pygame.draw.circle(self.screen, color, (x, y), 2 + index % 2)
-        self.screen.set_clip(old_clip)
-
-    def _scroll_frames(self, scroll):
-        if scroll not in self.scroll_sheets:
-            sheet = pygame.image.load(str(self.scroll_effect_directory / f"{asset_slug(scroll)}.png")).convert_alpha()
+    def _effect_frames(self, directory, slug, flip_projectile=False):
+        key = (slug, flip_projectile)
+        if key not in self.effect_sheets:
+            sheet = pygame.image.load(str(directory / f"{slug}.png")).convert_alpha()
             width, height = sheet.get_width() // 3, sheet.get_height() // 2
             frames = []
             for index in range(6):
                 cell = sheet.subsurface((index % 3 * width, index // 3 * height, width, height))
                 frame = cell.subsurface(cell.get_bounding_rect(min_alpha=16)).copy()
-                if index == 2 and scroll in SCROLL_FLIPPED:
+                if index == 2 and flip_projectile:
                     frame = pygame.transform.flip(frame, True, False)
                 frames.append(frame)
-            self.scroll_sheets[scroll] = frames
-        return self.scroll_sheets[scroll]
+            self.effect_sheets[key] = frames
+        return self.effect_sheets[key]
 
-    def _draw_scroll_effect(self, scene, floor_y, now):
-        if self.reduced_motion or self.active_animation_name != "scroll" or not self.active_animation:
+    def _effect_plan(self):
+        name = self.animation_note
+        if self.active_animation_name == "scroll":
+            return self.scroll_effect_directory, asset_slug(name), name in SCROLL_FLIPPED, "attack", \
+                1.15 if name in game.RARE_SCROLLS else 1.0
+        sheet, mode, scale = SPELL_EFFECTS[name]
+        return self.spell_effect_directory, sheet, False, mode, scale
+
+    def _draw_effect(self, scene, floor_y, now, layer="front"):
+        """Play the cast/scroll sprite sheet on the battlefield without covering faces."""
+        if self.reduced_motion or self.active_animation_name not in ("cast", "scroll") or not self.active_animation:
             return
         try:
-            frames = self._scroll_frames(self.animation_note)
-        except (FileNotFoundError, pygame.error):
+            directory, slug, flip, mode, scale = self._effect_plan()
+            if (layer == "back") != (mode in ("self", "back")):
+                return
+            frames = self._effect_frames(directory, slug, flip)
+        except (KeyError, FileNotFoundError, pygame.error):
             return
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
         stage = next(i for i, (_, end) in enumerate(SCROLL_STAGES) if progress <= end)
         start, end = SCROLL_STAGES[stage]
         t = (progress - start) / (end - start)
-        caster = (scene.x + int(scene.width * 0.30) + 70, floor_y - 150)
-        target = (scene.x + int(scene.width * 0.73), floor_y - 80)
-        height = {0: 120, 1: 160, 2: 120, 3: 240, 4: 300, 5: 260}[stage]
-        if stage == 0:
-            center, alpha, height = (caster[0], caster[1] - 20 * t), int(255 * min(1, t * 3)), height * (0.6 + 0.4 * t)
-        elif stage == 1:
-            center, alpha, height = (caster[0], caster[1] - 20 + math.sin(now * 8) * 3), 255, height * (0.85 + 0.15 * t)
-        elif stage == 2:
-            center = (caster[0] + (target[0] - caster[0]) * t * t, caster[1] + (target[1] - caster[1]) * t)
-            alpha = 255
+        ground = min(floor_y + 10, scene.bottom - 4)
+        player = self.player_rect or pygame.Rect(scene.x + int(scene.width * 0.30) - 50, floor_y - 170, 100, 175)
+        enemy = self.enemy_rect or pygame.Rect(scene.x + int(scene.width * 0.73) - 60, floor_y - 170, 120, 175)
+        angle = 0.0
+        alpha = 255
+        if mode == "attack":
+            hand = (player.right + 30, player.top + player.height * 0.55)
+            base = min(max(enemy.height * 0.6, 120), 200) * scale
+            impact_x = enemy.left + enemy.width * 0.38
+            impact_center = (impact_x, enemy.bottom - base * 0.45)
+            heights = (130 * scale, 170 * scale, 120 * scale, base * 0.8, base, base * 0.85)
+            if stage <= 1:
+                bob = math.sin(now * 8) * 3 if stage == 1 else 0
+                center = (hand[0] + heights[stage] * 0.35, hand[1] - 10 * t + bob)
+                alpha = int(255 * min(1, t * 3)) if stage == 0 else 255
+            elif stage == 2:
+                if slug == "scroll_of_meteor":
+                    origin = (impact_x - 280, scene.y - 30)
+                else:
+                    origin = hand
+                eased = t * t * (3 - 2 * t)
+                arc = 0 if slug == "scroll_of_meteor" else -math.sin(math.pi * t) * 22
+                center = (origin[0] + (impact_center[0] - origin[0]) * eased,
+                          origin[1] + (impact_center[1] - origin[1]) * eased + arc)
+                angle = 0 if slug == "scroll_of_meteor" else -math.degrees(math.atan2(impact_center[1] - origin[1], impact_center[0] - origin[0]))
+            else:
+                center = (impact_center[0], enemy.bottom - heights[stage] * 0.45)
+                if stage == 3:
+                    heights = heights[:3] + (base * (0.7 + 0.3 * t),) + heights[4:]
+                if stage == 5:
+                    alpha = int(255 * (1 - t))
         else:
-            center, alpha = (target[0], target[1] + 40 if stage > 2 else target[1]), 255
-            if stage == 3:
-                height *= 0.7 + 0.3 * t
+            heights = tuple(min(h * scale, player.height * 0.6) for h in (110, 150, 190, 200, 190, 170))
+            if mode == "self":
+                center_x = player.centerx
+                ground_y = ground
+            elif mode == "front":
+                heights = tuple(min(h * scale, player.height * 0.9) for h in (110, 160, 230, 240, 230, 190))
+                center_x = player.right + heights[stage] * 0.45
+                ground_y = ground
+            else:
+                center_x = player.left - 20
+                ground_y = ground
             if stage == 5:
                 alpha = int(255 * (1 - t))
-        if stage == 2 and self.animation_note in ("Scroll of Meteor",):
-            center = (caster[0] + (target[0] - caster[0]) * t, scene.y - 40 + (target[1] - scene.y + 40) * t)
+            center = (center_x, ground_y - heights[stage] / 2)
         frame = frames[stage]
-        scale = height / frame.get_height()
-        size = (max(1, int(frame.get_width() * scale)), max(1, int(height)))
-        image = pygame.transform.smoothscale(frame, size)
+        height = heights[stage]
+        ratio = height / frame.get_height()
+        image = pygame.transform.smoothscale(frame, (max(1, int(frame.get_width() * ratio)), max(1, int(height))))
+        if angle:
+            image = pygame.transform.rotate(image, angle)
         image.set_alpha(alpha)
         old_clip = self.screen.get_clip()
         self.screen.set_clip(scene)
-        self.screen.blit(image, image.get_rect(center=(int(center[0]), int(center[1]))))
+        position = (int(center[0]), int(center[1]))
+        self.screen.blit(image, image.get_rect(center=position))
         self.screen.set_clip(old_clip)
 
     def _draw_option_button(self, index, option):
@@ -1316,12 +1343,12 @@ class AnimatedDesktopGame:
         if not self.player_defeated:
             self.player_animation.update(now)
         self.enemy_animation.update(now)
+        self._draw_effect(scene, floor_y, now, "back")
         self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
         if not self.intro_finished:
             self._draw_lazerus_intro(scene.x + int(scene.width * 0.72), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
-        self._draw_spell_cut_in(scene, now)
-        self._draw_scroll_effect(scene, floor_y, now)
+        self._draw_effect(scene, floor_y, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
             if elapsed >= self.animation_duration:

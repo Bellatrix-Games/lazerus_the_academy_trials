@@ -155,9 +155,10 @@ The apprentice initially uses the boy design until you choose a design.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
-Successful spell casts show illustrated cut-ins with moving camera and particle
-effects. These are concept scenes, so their apprentice and opponent may differ
-from the current fight. Space skips the cut-in and reduced motion disables it.
+Spells and scrolls play chibi-style effect animations directly on the battlefield
+(no cut scenes): charging beside the apprentice, striking the opponent's lower body,
+healing at the apprentice's feet and wards beside them, so faces stay visible.
+Space skips the animation and reduced motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
 the cards advance automatically with fades, and the final goodbye waits for a
 click or Enter. Click or press Enter to skip earlier cards. Reduced motion keeps

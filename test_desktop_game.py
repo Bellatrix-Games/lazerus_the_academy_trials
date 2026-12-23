@@ -205,7 +205,7 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
-    def test_successful_spells_each_emit_one_cut_in(self):
+    def test_successful_spells_each_emit_one_animation(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.bridge = GameBridge()
         desktop.error = None
@@ -513,24 +513,19 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.animation_started = time.monotonic()
                     desktop.animation_duration = 1
                     scene = desktop._scene_rect()
-                    for spell in game.SPELL_DATA:
-                        desktop.animation_note = spell
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
-                        self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
-                    desktop.active_animation_name = "scroll"
-                    for scroll in game.SCROLL_DATA:
-                        desktop.animation_note = scroll
-                        for progress in (0.1, 0.3, 0.5, 0.68, 0.8, 0.95):
-                            desktop.screen.fill((0, 0, 0))
-                            desktop._draw_scroll_effect(scene, scene.bottom - 28, desktop.animation_started + progress)
-                            self.assertNotEqual(pygame.image.tostring(desktop.screen, "RGB"),
-                                                bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3))
+                    blank = bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3)
+                    for name, items in (("cast", game.SPELL_DATA), ("scroll", game.SCROLL_DATA)):
+                        desktop.active_animation_name = name
+                        for item in items:
+                            desktop.animation_note = item
+                            for progress in (0.1, 0.3, 0.5, 0.68, 0.8, 0.95):
+                                desktop.screen.fill((0, 0, 0))
+                                for layer in ("back", "front"):
+                                    desktop._draw_effect(scene, scene.bottom - 28,
+                                                         desktop.animation_started + progress, layer)
+                                self.assertNotEqual(pygame.image.tostring(desktop.screen, "RGB"), blank)
                     desktop.active_animation_name = "cast"
                     desktop.animation_note = "Spark"
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started)
-                    first_frame = pygame.image.tostring(desktop.screen, "RGB")
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.9)
-                    self.assertNotEqual(first_frame, pygame.image.tostring(desktop.screen, "RGB"))
                     skipped = desktop.active_animation
                     desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
                     self.assertTrue(skipped.is_set())
@@ -540,7 +535,7 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._toggle_reduced_motion()
                     self.assertTrue(reduced.is_set())
                     with patch.object(pygame.image, "load") as load:
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        desktop._draw_effect(scene, scene.bottom - 28, desktop.animation_started + 0.5)
                         load.assert_not_called()
                     desktop.reduced_motion = False
                     desktop.active_animation = None
