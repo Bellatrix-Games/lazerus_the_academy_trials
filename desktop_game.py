@@ -24,6 +24,9 @@ CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
 CREDITS_CARDS = (game.GAME_NAME, "Created by: Bellatrix Games", CREDITS_GOODBYE)
 CREDITS_CARD_DURATION = 5.0
 CREDITS_FADE_DURATION = 0.6
+HAIR_COLORS = ("Black", "Brown", "Blond", "Silver", "Red", "Blue")
+ROBE_COLORS = ("Dark", "Light")
+APPRENTICE_ROWS = ("idle", "walk", "cast", "attack", "hit", "defeat", "victory")
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
@@ -219,11 +222,11 @@ class SpriteAtlas:
 
     def __init__(self, path, row_names, display_size, flip_horizontal=False):
         sheet = pygame.image.load(str(path)).convert_alpha()
+        row_count = len(row_names)
         frame_width = sheet.get_width() // self.COLUMNS
-        frame_height = sheet.get_height() // self.ROWS
-        if (sheet.get_width() % self.COLUMNS or sheet.get_height() % self.ROWS
-                or len(row_names) != self.ROWS):
-            raise ValueError(f"Invalid {self.COLUMNS}x{self.ROWS} animation atlas: {path}")
+        if not row_count or sheet.get_width() % self.COLUMNS or sheet.get_height() % row_count:
+            raise ValueError(f"Invalid {self.COLUMNS}x{row_count} animation atlas: {path}")
+        frame_height = sheet.get_height() // row_count
         self.rows = {}
         for row, name in enumerate(row_names):
             frames = []
@@ -268,6 +271,8 @@ class AnimatedDesktopGame:
         self.lazerus_name_font = pygame.font.SysFont(dialogue_fonts, 20, bold=True, italic=True)
         asset_directory = Path(__file__).resolve().parent / "assets"
         character_directory = asset_directory / "characters"
+        self.appearance_directory = character_directory / "appearances"
+        self.appearance_cache = {}
         apprentice_rows = ("idle", "walk", "cast", "hit", "victory", "defeat")
         self.apprentice_styles = {
             style: SpriteAtlas(
@@ -278,6 +283,8 @@ class AnimatedDesktopGame:
             for style in ("A", "B")
         }
         self.apprentice_style = "A"
+        self.apprentice_hair = "Brown"
+        self.apprentice_robe = "Dark"
         self.gremlin_sprites = SpriteAtlas(
             asset_directory / "animations" / "grimoire_gremlin.png",
             ("idle", "move", "attack", "hit", "special", "defeat"),
@@ -326,6 +333,7 @@ class AnimatedDesktopGame:
         background_directory = asset_directory / "backgrounds"
         self.backgrounds = {
             "exterior": pygame.image.load(background_directory / "academy_exterior.png").convert(),
+            "fitting_room": pygame.image.load(background_directory / "academy_fitting_room.png").convert(),
             "hall": pygame.image.load(background_directory / "academy_main_hall.png").convert(),
             "classroom": pygame.image.load(background_directory / "spell_classroom.png").convert(),
             "shop": pygame.image.load(background_directory / "academy_shop.png").convert(),
@@ -388,6 +396,16 @@ class AnimatedDesktopGame:
             sprites[name] = sprite
         return sprites
 
+    def _set_appearance(self, style, hair, robe):
+        key = (style, hair, robe)
+        if key not in self.appearance_cache:
+            path = self.appearance_directory / (
+                f"apprentice_{style.lower()}_{hair.lower()}_{robe.lower()}.png"
+            )
+            self.appearance_cache[key] = SpriteAtlas(path, APPRENTICE_ROWS, (240, 240))
+        self.apprentice_styles[style] = self.appearance_cache[key]
+        self.apprentice_style, self.apprentice_hair, self.apprentice_robe = key
+
     def _run_game(self):
         missing = object()
         patched = {
@@ -416,22 +434,71 @@ class AnimatedDesktopGame:
             if prompt.startswith(prefix):
                 self.bridge.say("Lazerus", prompt[len(prefix):])
                 answer = self.bridge.ask("What is your apprentice's name?")
+                self.bridge.events.put(("fitting-room", True))
+                self.bridge.say(
+                    "Lazerus",
+                    "Step up to the magic mirror, apprentice! Let's find a look worthy of the Academy.",
+                )
+                hair, robe = "Brown", "Dark"
+                step = "style"
                 while True:
-                    style = self.bridge.ask("Choose your apprentice: 1. Boy  2. Girl").strip().lower()
-                    if style not in ("1", "boy", "a", "2", "girl", "b"):
-                        self.bridge.write_line("Please choose Boy or Girl (1 or 2).")
-                        continue
-                    boy = style in ("1", "boy", "a")
-                    self.bridge.events.put(("appearance", "A" if boy else "B"))
-                    label = "Boy" if boy else "Girl"
-                    while True:
-                        choice = self.bridge.ask(f"Choose {label}? 1. Confirm  2. Back").strip().lower()
-                        if choice in ("1", "confirm"):
-                            name_submitted = True
-                            return answer
-                        if choice in ("2", "back"):
-                            break
-                        self.bridge.write_line("Please choose Confirm or Back (1 or 2).")
+                    if step == "style":
+                        selection = self.bridge.ask("Choose your apprentice: 1. Boy  2. Girl").strip().lower()
+                        if selection not in ("1", "boy", "a", "2", "girl", "b"):
+                            self.bridge.write_line("Please choose Boy or Girl (1 or 2).")
+                            continue
+                        style = "A" if selection in ("1", "boy", "a") else "B"
+                        label = "Boy" if style == "A" else "Girl"
+                        self.bridge.events.put(("appearance", style, hair, robe))
+                        step = "confirm-style"
+                    elif step == "hair":
+                        selection = self.bridge.ask(
+                            "Choose hair color: 1. Black  2. Brown  3. Blond  "
+                            "4. Silver  5. Red  6. Blue  7. Back"
+                        ).strip().lower()
+                        if selection in ("7", "back"):
+                            step = "style"
+                            continue
+                        options = {str(index): color for index, color in enumerate(HAIR_COLORS, 1)}
+                        options.update({color.lower(): color for color in HAIR_COLORS})
+                        if selection not in options:
+                            self.bridge.write_line("Please choose a hair color or Back.")
+                            continue
+                        hair = options[selection]
+                        self.bridge.events.put(("appearance", style, hair, robe))
+                        step = "confirm-hair"
+                    elif step == "robe":
+                        selection = self.bridge.ask(
+                            "Choose robe color: 1. Dark  2. Light  3. Back"
+                        ).strip().lower()
+                        if selection in ("3", "back"):
+                            step = "hair"
+                            continue
+                        options = {str(index): color for index, color in enumerate(ROBE_COLORS, 1)}
+                        options.update({color.lower(): color for color in ROBE_COLORS})
+                        if selection not in options:
+                            self.bridge.write_line("Please choose Dark, Light, or Back.")
+                            continue
+                        robe = options[selection]
+                        self.bridge.events.put(("appearance", style, hair, robe))
+                        step = "confirm-robe"
+                    else:
+                        description = {"confirm-style": label, "confirm-hair": f"{hair} hair",
+                                       "confirm-robe": f"{robe} robes"}[step]
+                        choice = self.bridge.ask(
+                            f"Choose {description}? 1. Perfect!  2. Try another look"
+                        ).strip().lower()
+                        if choice in ("2", "back", "try another look"):
+                            step = {"confirm-style": "style", "confirm-hair": "hair",
+                                    "confirm-robe": "robe"}[step]
+                        elif choice in ("1", "confirm", "perfect", "perfect!"):
+                            if step == "confirm-robe":
+                                self.bridge.events.put(("fitting-room", False))
+                                name_submitted = True
+                                return answer
+                            step = "hair" if step == "confirm-style" else "robe"
+                        else:
+                            self.bridge.write_line("Please choose Perfect! or Try another look (1 or 2).")
             return self.bridge.ask(prompt)
 
         def lazerus_says(text):
@@ -509,7 +576,9 @@ class AnimatedDesktopGame:
             elif event[0] == "intro-finished":
                 self.intro_finished = True
             elif event[0] == "appearance":
-                self.apprentice_style = event[1]
+                self._set_appearance(*event[1:])
+            elif event[0] == "fitting-room":
+                self._change_scene("fitting_room" if event[1] else "exterior", animate_player=False)
             elif event[0] == "animation":
                 _, name, details, finished = event
                 self.active_animation = finished
@@ -991,6 +1060,7 @@ class AnimatedDesktopGame:
             self.reduced_motion,
         )
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+        rect.bottom += sprite.get_height() - sprite.get_bounding_rect(min_alpha=32).bottom
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
         self.screen.blit(sprite, rect)
 

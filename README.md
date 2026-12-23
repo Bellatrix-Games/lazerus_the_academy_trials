@@ -137,8 +137,11 @@ On macOS or Linux, use `python3` instead of `py` and forward slashes in paths.
 The desktop version uses the same gameplay and saves as the terminal version;
 save files are stored in the folder from which you run the game. Click choices
 or click the text box to type them and press Enter. Choose Boy or Girl after
-entering your name; preview your selection and confirm it, or go back to choose
-again. The confirmed design stays selected for the session.
+entering your name, then visit the Academy's magic mirror to choose black,
+brown, blond, silver, red, or blue hair and dark or light robes. Preview each
+choice, choose **Perfect!** to confirm it, or **Try another look** to go back.
+Your confirmed appearance stays selected for the session; it is not stored in
+saves.
 Press Space to skip an animation, or F2 to toggle reduced motion.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
