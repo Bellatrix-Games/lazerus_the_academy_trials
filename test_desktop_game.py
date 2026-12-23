@@ -23,8 +23,10 @@ if HAS_PYGAME:
         CREDITS_GOODBYE,
         GameBridge,
         GameWindowClosed,
+        HAIR_COLORS,
         InputRequest,
         OutputStream,
+        ROBE_COLORS,
         SpriteAtlas,
         asset_slug,
         enemy_asset_name,
@@ -246,10 +248,24 @@ class DesktopGameTests(unittest.TestCase):
                 selection = desktop.bridge.events.get(timeout=2)
                 self.assertIn("Boy", selection[1].prompt)
                 desktop.bridge.answer(selection[1], "1")
-                self.assertEqual(desktop.bridge.events.get(timeout=2), ("appearance", "A"))
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("appearance", "A", "Brown", "Dark"))
                 confirmation = desktop.bridge.events.get(timeout=2)
                 self.assertIn("Choose Boy?", confirmation[1].prompt)
                 desktop.bridge.answer(confirmation[1], "1")
+                hair = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Choose hair color", hair[1].prompt)
+                desktop.bridge.answer(hair[1], "6")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("appearance", "A", "Blue", "Dark"))
+                hair_confirmation = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Choose Blue hair?", hair_confirmation[1].prompt)
+                desktop.bridge.answer(hair_confirmation[1], "1")
+                robe = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Choose robe color", robe[1].prompt)
+                desktop.bridge.answer(robe[1], "2")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("appearance", "A", "Blue", "Light"))
+                robe_confirmation = desktop.bridge.events.get(timeout=2)
+                self.assertIn("Choose Light robes?", robe_confirmation[1].prompt)
+                desktop.bridge.answer(robe_confirmation[1], "1")
                 self.assertEqual(desktop.bridge.events.get(timeout=2)[0], "finished")
                 worker.join(timeout=2)
                 self.assertEqual(answers, ["Rory"])
@@ -394,8 +410,37 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose Girl?")
                     self.assertEqual(desktop.apprentice_style, "B")
                     desktop._submit("confirm")
+                    wait_for_prompt("Choose hair color")
+                    self.assertEqual([number for number, _ in desktop._visible_options()], ["1", "2", "3", "4", "5"])
+                    desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_PAGEDOWN, unicode=""))
+                    self.assertEqual([number for number, _ in desktop._visible_options()], ["6", "7"])
+                    desktop._submit("6")
+                    wait_for_prompt("Choose Blue hair?")
+                    self.assertEqual(desktop.apprentice_hair, "Blue")
+                    desktop._submit("back")
+                    wait_for_prompt("Choose hair color")
+                    desktop._submit("silver")
+                    wait_for_prompt("Choose Silver hair?")
+                    self.assertEqual(desktop.apprentice_hair, "Silver")
+                    desktop._submit("confirm")
+                    wait_for_prompt("Choose robe color")
+                    desktop._submit("back")
+                    wait_for_prompt("Choose hair color")
+                    desktop._submit("red")
+                    wait_for_prompt("Choose Red hair?")
+                    desktop._submit("confirm")
+                    wait_for_prompt("Choose robe color")
+                    desktop._submit("light")
+                    wait_for_prompt("Choose Light robes?")
+                    self.assertEqual(desktop.apprentice_robe, "Light")
+                    desktop._submit("back")
+                    wait_for_prompt("Choose robe color")
+                    desktop._submit("dark")
+                    wait_for_prompt("Choose Dark robes?")
+                    desktop._submit("confirm")
                     wait_for_prompt("tutorial")
                     self.assertEqual(desktop.apprentice_style, "B")
+                    self.assertEqual((desktop.apprentice_hair, desktop.apprentice_robe), ("Red", "Dark"))
                     self.assertEqual([desktop._option_label(option) for option in desktop._visible_options()],
                                      ["Yes", "No"])
                     desktop._handle_event(pygame.event.Event(
@@ -570,6 +615,32 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.bridge.close()
                     desktop.worker.join(timeout=2)
                     pygame.quit()
+
+    def test_all_appearance_atlases_have_complete_frames(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}):
+            pygame.init()
+            pygame.display.set_mode((1, 1))
+            try:
+                root = Path(__file__).parent / "assets" / "characters" / "appearances"
+                for style in ("a", "b"):
+                    for hair in HAIR_COLORS:
+                        for robe in ROBE_COLORS:
+                            path = root / f"apprentice_{style}_{hair.lower()}_{robe.lower()}.png"
+                            with self.subTest(path=path.name):
+                                sheet = pygame.image.load(str(path)).convert_alpha()
+                                self.assertEqual(sheet.get_size(), (1024, 1792))
+                                for row in range(7):
+                                    for column in range(4):
+                                        frame = sheet.subsurface((column * 256, row * 256, 256, 256))
+                                        bounds = frame.get_bounding_rect(min_alpha=32)
+                                        self.assertGreater(bounds.width, 0)
+                                        self.assertGreater(bounds.height, 0)
+                                        self.assertGreater(bounds.left, 0)
+                                        self.assertGreater(bounds.top, 0)
+                                        self.assertLess(bounds.right, 256)
+                                        self.assertLess(bounds.bottom, 256)
+            finally:
+                pygame.quit()
 
     def test_credits_advance_with_fades_and_hold_final_goodbye(self):
         with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
