@@ -8,6 +8,11 @@ Extract the ZIP and follow the [Download and Play](#download-and-play)
 instructions below. Other branches are for development and may contain
 unfinished changes.
 
+## Trailer
+
+[Watch the short gameplay trailer](assets/trailer.mp4) to see the chibi spell and scroll
+animations in action.
+
 ## About the Game
 
 **Lazerus: The Academy Trials** is a text-based RPG where you play as the
@@ -26,6 +31,7 @@ Python packages are required.
 - Turn-based combat with spells, items, status effects, bosses, and phase-two attacks
 - A purchasable mana-regeneration potion and Minor Mana Potion drops from hallway Rogue Arcanists
 - Monster exploration encounters and random rewards
+- Chibi-style spell and scroll animations that play on the battlefield, with no cut scenes
 - Spell learning, upgrades, family training, potions, and combat scrolls
 - Leveling, EXP, gems, HP, and mana progression
 - A manual save slot and a separate boss-victory autosave
