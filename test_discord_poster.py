@@ -47,6 +47,10 @@ class DiscordPosterTests(unittest.TestCase):
         content = "\n".join(payload["content"] for payload in payloads)
         self.assertIn("**Recent Updates**", content)
         self.assertIn("Added section headers", content)
+        self.assertIn(poster.DOWNLOAD_URL, content)
+        self.assertIn("py desktop_game.py", content)
+        self.assertIn("python3 desktop_game.py", content)
+        self.assertIn("requirements-desktop.txt", content)
         self.assertNotIn("**How to Play**", content)
         self.assertNotIn("**Updates Coming Soon**", content)
 

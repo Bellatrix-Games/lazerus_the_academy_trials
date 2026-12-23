@@ -155,9 +155,10 @@ The apprentice initially uses the boy design until you choose a design.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
-Successful spell casts show illustrated cut-ins with moving camera and particle
-effects. These are concept scenes, so their apprentice and opponent may differ
-from the current fight. Space skips the cut-in and reduced motion disables it.
+During encounters, a bestiary card in the side panel identifies the opponent
+and shares a brief description, leaving the battlefield free of name labels.
+Spell and scroll effects play over the current scene and characters without
+changing the camera. Space skips the effect and reduced motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
 the cards advance automatically with fades, and the final goodbye waits for a
 click or Enter. Click or press Enter to skip earlier cards. Reduced motion keeps
@@ -294,16 +295,21 @@ These are planned targets, not guaranteed release dates. Updates will be reviewe
 
 ## Discord Update Posts
 
-The Discord webhook posts the current Recent Updates section every Monday at
-9:00 AM UTC. It repeats that section even if it has not changed. GitHub Actions
-may delay scheduled runs, and the repository must have its `DISCORD_WEBHOOK`
-secret configured. Real-time GitHub integration notifications are separate and
-must be managed in Discord or the repository's webhook settings.
+The Discord webhook posts download and launch instructions and the current
+Recent Updates section every Monday at 9:00 AM UTC. It can also be run manually
+from GitHub Actions. Scheduled posts repeat the section even if it has not
+changed. GitHub Actions may delay scheduled runs, and the repository must have
+its `DISCORD_WEBHOOK` secret configured. Real-time GitHub integration
+notifications are separate and must be managed in Discord or the repository's
+webhook settings.
 
 ## Recent Updates
 
+- Reworked desktop spell and scroll effects to play in the battle scene, with
+  smoother interactions and no spell cutscenes.
+- Moved opponent names into side-panel bestiary cards with short descriptions.
 - Added an optional animated desktop version alongside the terminal game.
-- Added Lazerus's animated greeting, illustrated spell scenes, and animated
+- Added Lazerus's animated greeting, in-scene spell effects, and animated
   ending credits.
 - Added an Academy magic-mirror fitting room with two apprentice designs, six
   hair colors, two robe colors, previews, and confirmation. Appearance choices

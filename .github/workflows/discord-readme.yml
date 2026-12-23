@@ -3,6 +3,7 @@ name: Post weekly game updates to Discord
 on:
   schedule:
     - cron: '0 9 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read

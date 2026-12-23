@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 SECTIONS = ("Recent Updates",)
 README_URL = "https://github.com/Bellatrix-Games/lazerus_the_academy_trials#readme"
+DOWNLOAD_URL = "https://github.com/Bellatrix-Games/lazerus_the_academy_trials/archive/refs/heads/main.zip"
 USER_AGENT = "DiscordBot (https://github.com/Bellatrix-Games/lazerus_the_academy_trials, 1.0)"
 MAX_MESSAGE = 1900
 
@@ -27,7 +28,15 @@ def build_messages(readme):
     missing = [title for title in SECTIONS if title not in sections]
     if missing:
         raise ValueError(f"README is missing sections: {', '.join(missing)}")
-    messages = [f"**Lazerus: The Academy Trials**\nWeekly game updates: {README_URL}"]
+    messages = [
+        "**Lazerus: The Academy Trials**\n"
+        f"Download the latest game (ZIP): {DOWNLOAD_URL}\n"
+        "Extract the ZIP and open a terminal in the game folder.\n"
+        "**Windows desktop:** `py -m pip install -r requirements-desktop.txt` then `py desktop_game.py`\n"
+        "**macOS/Linux desktop:** `python3 -m pip install -r requirements-desktop.txt` then `python3 desktop_game.py`\n"
+        "**Terminal version:** `python3 lazerus_the_academy_trials.py` (Windows: `py lazerus_the_academy_trials.py`).\n"
+        f"Keep your save files when updating. Full instructions: {README_URL}"
+    ]
     for title in SECTIONS:
         text = f"**{title}**\n" + "\n".join(sections[title]).strip()
         while len(text) > MAX_MESSAGE:

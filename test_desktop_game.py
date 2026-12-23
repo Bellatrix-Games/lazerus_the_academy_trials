@@ -21,6 +21,7 @@ if HAS_PYGAME:
         CREDITS_CARD_DURATION,
         CREDITS_FADE_DURATION,
         CREDITS_GOODBYE,
+        ENEMY_LORE,
         GameBridge,
         GameWindowClosed,
         HAIR_COLORS,
@@ -38,6 +39,120 @@ if HAS_PYGAME:
 
 @unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
 class DesktopGameTests(unittest.TestCase):
+    def test_magic_glow_blends_without_darkening_the_scene(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((30, 30))
+        desktop.screen.fill((70, 80, 90))
+        effect = pygame.Surface((10, 10), pygame.SRCALPHA)
+        effect.fill((0, 0, 0, 255))
+        effect.set_at((5, 5), (40, 20, 10, 255))
+
+        desktop._draw_effect_frame(effect, (15, 15), 10, 0.5, additive=True)
+
+        self.assertEqual(desktop.screen.get_at((10, 10))[:3], (70, 80, 90))
+        self.assertGreater(desktop.screen.get_at((15, 15)).r, 70)
+
+    def test_scroll_stages_crossfade_and_support_spells_target_caster(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        desktop.magic_effects = [pygame.Surface((10, 10)) for _ in range(6)]
+        scene = pygame.Rect(0, 0, 600, 400)
+        frames = [pygame.Surface((10, 10)) for _ in range(6)]
+        desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 280), (438, 275), (400, 275))
+        desktop.active_animation_name = "scroll"
+        desktop.animation_note = "Scroll of Frost"
+        with patch.object(desktop, "_scroll_frames", return_value=frames), \
+             patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_scroll_effect(scene, 380, 0.22)
+            self.assertEqual([call.args[0] for call in draw.call_args_list], frames[:2])
+            self.assertTrue(all(call.args[3] > 0 for call in draw.call_args_list))
+            draw.reset_mock()
+            desktop._draw_scroll_effect(scene, 380, 0.75, behind=True)
+            self.assertEqual(draw.call_args_list[0].args[1], (438, 275))
+            back_opacity = draw.call_args_list[0].args[3]
+            draw.reset_mock()
+            desktop._draw_scroll_effect(scene, 380, 0.75)
+            self.assertEqual(draw.call_args_list[0].args[1], (400, 275))
+            self.assertLess(draw.call_args_list[0].args[3], back_opacity)
+
+        desktop.active_animation_name = "cast"
+        desktop.animation_note = "Minor Mend"
+        with patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_spell_effect(scene, 380, 0.5)
+            draw.assert_not_called()
+            desktop._draw_spell_effect(scene, 380, 0.5, behind=True)
+            self.assertEqual(draw.call_args.args[1][0], scene.width * 0.30)
+        desktop.animation_note = "Searing Rune"
+        with patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_spell_effect(scene, 380, 0.5, behind=True)
+            self.assertEqual(draw.call_args.args[1][0], scene.width * 0.73)
+
+    def test_projectile_leaves_the_hand_and_impact_is_behind_the_enemy(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.active_animation_name = "cast"
+        desktop.animation_note = "Fireball"
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        scene = pygame.Rect(0, 0, 600, 400)
+        frames = [pygame.Surface((10, 10)) for _ in range(6)]
+        desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 285), (438, 275), (400, 275))
+        with patch.object(desktop, "_scroll_frames", return_value=frames), \
+             patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_spell_effect(scene, 380, 0.50)
+            center = draw.call_args_list[0].args[1]
+            self.assertGreater(center[0], 220)
+            self.assertLess(center[0], 400)
+            self.assertGreater(center[1], 275)
+            self.assertLessEqual(center[1], 285)
+            draw.reset_mock()
+            desktop._draw_spell_effect(scene, 380, 0.75, behind=True)
+            self.assertIs(draw.call_args.args[0], frames[3])
+            self.assertEqual(draw.call_args.args[1][0], scene.width * 0.73)
+
+    def test_combat_anchors_follow_visible_character_and_enemy_bounds(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.enemy_name = "Grimoire Gremlin"
+        apprentice = pygame.Surface((100, 100), pygame.SRCALPHA)
+        enemy = pygame.Surface((100, 100), pygame.SRCALPHA)
+        pygame.draw.rect(apprentice, (255, 255, 255, 255), (20, 10, 60, 80))
+        pygame.draw.rect(enemy, (255, 255, 255, 255), (10, 30, 80, 40))
+        with patch.object(desktop, "_apprentice_pose", return_value=(apprentice, pygame.Rect(50, 100, 100, 100))), \
+             patch.object(desktop, "_enemy_pose", return_value=(enemy, pygame.Rect(300, 150, 100, 100), 0, 0, True)):
+            caster, hand, target, contact = desktop._combat_anchors(pygame.Rect(0, 0, 600, 400), 380, 0.5)
+        self.assertEqual(caster, (100, 150))
+        self.assertEqual(target, (350, 200))
+        self.assertEqual(contact, (330, 200))
+        self.assertTrue(pygame.Rect(70, 110, 60, 80).collidepoint(hand))
+
+    def test_enemy_card_keeps_lore_off_the_battlefield(self):
+        pygame.font.init()
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((1280, 760))
+        desktop.font = pygame.font.Font(None, 22)
+        desktop.small_font = pygame.font.Font(None, 18)
+        desktop.enemy_name = "Champion Grimoire Gremlin"
+        name, lore = desktop._enemy_card_lines()
+        self.assertEqual(" ".join(name), desktop.enemy_name)
+        self.assertEqual(" ".join(lore), ENEMY_LORE["Grimoire Gremlin"])
+        self.assertLessEqual(desktop._enemy_card_rect().bottom, desktop._updates_rect().top)
+        self.assertEqual(set(ENEMY_LORE), {monster["name"] for monster in game.MONSTERS} | set(game.BOSS_NAMES))
+        self.assertTrue(all(lore.count(".") == 2 for lore in ENEMY_LORE.values()))
+        with patch.object(desktop, "_enemy_pose", return_value=(pygame.Surface((40, 40)),
+                                                                pygame.Rect(100, 100, 40, 40), 120, 140, True)), \
+             patch.object(desktop, "_draw_text") as draw_text:
+            desktop._draw_enemy(120, 140, 0)
+            draw_text.assert_not_called()
+        desktop.enemy_name = ""
+        self.assertIsNone(desktop._enemy_card_rect())
+        self.assertEqual(desktop._updates_rect().top, 126)
+
     def test_game_output_is_queued_without_redirecting_process_stdout(self):
         bridge = GameBridge()
         output = OutputStream(bridge)
@@ -205,7 +320,7 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
-    def test_successful_spells_each_emit_one_cut_in(self):
+    def test_successful_spells_each_emit_one_cast_animation(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.bridge = GameBridge()
         desktop.error = None
@@ -515,8 +630,14 @@ class DesktopGameTests(unittest.TestCase):
                     scene = desktop._scene_rect()
                     for spell in game.SPELL_DATA:
                         desktop.animation_note = spell
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
-                        self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
+                        desktop.screen.fill((23, 31, 47))
+                        before = pygame.image.tobytes(desktop.screen, "RGB")
+                        desktop._draw_spell_effect(
+                            scene, scene.bottom - 28, desktop.animation_started + 0.5,
+                            behind=spell in ("Minor Mend", "Greater Restore", "Reflect", "Dodge", "Searing Rune"),
+                        )
+                        self.assertEqual(desktop.screen.get_at(scene.topleft)[:3], (23, 31, 47))
+                        self.assertNotEqual(pygame.image.tobytes(desktop.screen, "RGB"), before)
                     desktop.active_animation_name = "scroll"
                     for scroll in game.SCROLL_DATA:
                         desktop.animation_note = scroll
@@ -527,9 +648,11 @@ class DesktopGameTests(unittest.TestCase):
                                                 bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3))
                     desktop.active_animation_name = "cast"
                     desktop.animation_note = "Spark"
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started)
+                    desktop.screen.fill((0, 0, 0))
+                    desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.3)
                     first_frame = pygame.image.tostring(desktop.screen, "RGB")
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.9)
+                    desktop.screen.fill((0, 0, 0))
+                    desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.9)
                     self.assertNotEqual(first_frame, pygame.image.tostring(desktop.screen, "RGB"))
                     skipped = desktop.active_animation
                     desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
@@ -540,7 +663,7 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._toggle_reduced_motion()
                     self.assertTrue(reduced.is_set())
                     with patch.object(pygame.image, "load") as load:
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.5)
                         load.assert_not_called()
                     desktop.reduced_motion = False
                     desktop.active_animation = None
