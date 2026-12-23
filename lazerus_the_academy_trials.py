@@ -190,6 +190,14 @@ def spell_cast_effect(spell):
     print()
 
 
+def scroll_cast_effect(scroll):
+    icon = SCROLL_DATA[scroll][2]
+    for frame in ("📜", f" → {icon}", " → 💥"):
+        print(frame, end="", flush=True)
+        animation_pause(0.08)
+    print()
+
+
 def boss_warning(message="BOSS APPROACHING"):
     print(f"\n⚠️ {message}", end="", flush=True)
     animation_pause(0.15)
@@ -689,6 +697,7 @@ def use_item(chilled=False):
         damage = random.randint(low, high)
         if chilled:
             damage = max(1, damage // 2)
+        scroll_cast_effect(scroll)
         slow_print(f"The {scroll} erupts! {icon} It deals {damage} damage!")
         return ("damage", damage, SCROLL_EFFECTS[scroll][0] if scroll in SCROLL_EFFECTS else None)
     slow_print("Invalid choice.")
