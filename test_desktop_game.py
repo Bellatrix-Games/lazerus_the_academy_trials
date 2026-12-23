@@ -38,6 +38,49 @@ if HAS_PYGAME:
 
 @unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
 class DesktopGameTests(unittest.TestCase):
+    def test_magic_glow_blends_without_darkening_the_scene(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((30, 30))
+        desktop.screen.fill((70, 80, 90))
+        effect = pygame.Surface((10, 10), pygame.SRCALPHA)
+        effect.fill((0, 0, 0, 255))
+        effect.set_at((5, 5), (40, 20, 10, 255))
+
+        desktop._draw_effect_frame(effect, (15, 15), 10, 0.5, additive=True)
+
+        self.assertEqual(desktop.screen.get_at((10, 10))[:3], (70, 80, 90))
+        self.assertGreater(desktop.screen.get_at((15, 15)).r, 70)
+
+    def test_scroll_stages_crossfade_and_support_spells_target_caster(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        desktop.magic_effects = [pygame.Surface((10, 10)) for _ in range(6)]
+        scene = pygame.Rect(0, 0, 600, 400)
+        frames = [pygame.Surface((10, 10)) for _ in range(6)]
+        desktop.active_animation_name = "scroll"
+        desktop.animation_note = "Scroll of Frost"
+        with patch.object(desktop, "_scroll_frames", return_value=frames), \
+             patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_scroll_effect(scene, 380, 0.20)
+            self.assertEqual([call.args[0] for call in draw.call_args_list], frames[:2])
+            self.assertTrue(all(call.args[3] > 0 for call in draw.call_args_list))
+
+        desktop.active_animation_name = "cast"
+        desktop.animation_note = "Minor Mend"
+        with patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_spell_effect(scene, 380, 0.5)
+            draw.assert_not_called()
+            desktop._draw_spell_effect(scene, 380, 0.5, behind=True)
+            self.assertEqual(draw.call_args.args[1][0], scene.width * 0.30)
+        desktop.animation_note = "Searing Rune"
+        with patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_spell_effect(scene, 380, 0.5)
+            self.assertEqual(draw.call_args.args[1][0], scene.width * 0.73)
+
     def test_game_output_is_queued_without_redirecting_process_stdout(self):
         bridge = GameBridge()
         output = OutputStream(bridge)
@@ -205,7 +248,7 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
-    def test_successful_spells_each_emit_one_cut_in(self):
+    def test_successful_spells_each_emit_one_cast_animation(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.bridge = GameBridge()
         desktop.error = None
@@ -515,8 +558,14 @@ class DesktopGameTests(unittest.TestCase):
                     scene = desktop._scene_rect()
                     for spell in game.SPELL_DATA:
                         desktop.animation_note = spell
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
-                        self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
+                        desktop.screen.fill((23, 31, 47))
+                        before = pygame.image.tobytes(desktop.screen, "RGB")
+                        desktop._draw_spell_effect(
+                            scene, scene.bottom - 28, desktop.animation_started + 0.5,
+                            behind=spell in ("Minor Mend", "Greater Restore"),
+                        )
+                        self.assertEqual(desktop.screen.get_at(scene.topleft)[:3], (23, 31, 47))
+                        self.assertNotEqual(pygame.image.tobytes(desktop.screen, "RGB"), before)
                     desktop.active_animation_name = "scroll"
                     for scroll in game.SCROLL_DATA:
                         desktop.animation_note = scroll
@@ -527,9 +576,11 @@ class DesktopGameTests(unittest.TestCase):
                                                 bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3))
                     desktop.active_animation_name = "cast"
                     desktop.animation_note = "Spark"
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started)
+                    desktop.screen.fill((0, 0, 0))
+                    desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.3)
                     first_frame = pygame.image.tostring(desktop.screen, "RGB")
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.9)
+                    desktop.screen.fill((0, 0, 0))
+                    desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.9)
                     self.assertNotEqual(first_frame, pygame.image.tostring(desktop.screen, "RGB"))
                     skipped = desktop.active_animation
                     desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
@@ -540,7 +591,7 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._toggle_reduced_motion()
                     self.assertTrue(reduced.is_set())
                     with patch.object(pygame.image, "load") as load:
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        desktop._draw_spell_effect(scene, scene.bottom - 28, desktop.animation_started + 0.5)
                         load.assert_not_called()
                     desktop.reduced_motion = False
                     desktop.active_animation = None
