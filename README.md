@@ -295,14 +295,19 @@ These are planned targets, not guaranteed release dates. Updates will be reviewe
 
 ## Discord Update Posts
 
-The Discord webhook posts the current Recent Updates section every Monday at
-9:00 AM UTC. It repeats that section even if it has not changed. GitHub Actions
-may delay scheduled runs, and the repository must have its `DISCORD_WEBHOOK`
-secret configured. Real-time GitHub integration notifications are separate and
-must be managed in Discord or the repository's webhook settings.
+The Discord webhook posts download and launch instructions and the current
+Recent Updates section every Monday at 9:00 AM UTC. It can also be run manually
+from GitHub Actions. Scheduled posts repeat the section even if it has not
+changed. GitHub Actions may delay scheduled runs, and the repository must have
+its `DISCORD_WEBHOOK` secret configured. Real-time GitHub integration
+notifications are separate and must be managed in Discord or the repository's
+webhook settings.
 
 ## Recent Updates
 
+- Reworked desktop spell and scroll effects to play in the battle scene, with
+  smoother interactions and no spell cutscenes.
+- Moved opponent names into side-panel bestiary cards with short descriptions.
 - Added an optional animated desktop version alongside the terminal game.
 - Added Lazerus's animated greeting, in-scene spell effects, and animated
   ending credits.
