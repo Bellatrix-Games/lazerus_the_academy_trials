@@ -302,6 +302,12 @@ must be managed in Discord or the repository's webhook settings.
 
 ## Recent Updates
 
+- Added an optional animated desktop version alongside the terminal game.
+- Added Lazerus's animated greeting, illustrated spell scenes, and animated
+  ending credits.
+- Added an Academy magic-mirror fitting room with two apprentice designs, six
+  hair colors, two robe colors, previews, and confirmation. Appearance choices
+  last for the current session.
 - Added achievements, critical hits, combat recaps, a boss autosave, an optional
   tutorial, and animation speed choices.
 - Added a distinct critical-hit flash and a warning animation when bosses enter phase two.
