@@ -244,6 +244,37 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
+    def test_scroll_use_emits_scroll_animation(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.bridge = GameBridge()
+        desktop.error = None
+
+        def gameplay():
+            game.reset_game()
+            game.player["inventory"]["scrolls"].append("Scroll of Frost")
+            game.use_item()
+
+        with patch.object(game, "start_game", gameplay):
+            worker = threading.Thread(target=desktop._run_game)
+            worker.start()
+            seen = []
+            answers = ["4", "1"]
+            try:
+                while True:
+                    event = desktop.bridge.events.get(timeout=5)
+                    if event[0] == "prompt":
+                        desktop.bridge.answer(event[1], answers.pop(0))
+                    elif event[0] == "animation":
+                        seen.append((event[1], event[2]))
+                        event[3].set()
+                    elif event[0] == "finished":
+                        break
+                worker.join(timeout=2)
+                self.assertEqual(seen, [("scroll", {"scroll": "Scroll of Frost"})])
+            finally:
+                desktop.bridge.close()
+                worker.join(timeout=2)
+
     def test_boy_selection_can_be_confirmed(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.bridge = GameBridge()
@@ -486,6 +517,15 @@ class DesktopGameTests(unittest.TestCase):
                         desktop.animation_note = spell
                         desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
                         self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
+                    desktop.active_animation_name = "scroll"
+                    for scroll in game.SCROLL_DATA:
+                        desktop.animation_note = scroll
+                        for progress in (0.1, 0.3, 0.5, 0.68, 0.8, 0.95):
+                            desktop.screen.fill((0, 0, 0))
+                            desktop._draw_scroll_effect(scene, scene.bottom - 28, desktop.animation_started + progress)
+                            self.assertNotEqual(pygame.image.tostring(desktop.screen, "RGB"),
+                                                bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3))
+                    desktop.active_animation_name = "cast"
                     desktop.animation_note = "Spark"
                     desktop._draw_spell_cut_in(scene, desktop.animation_started)
                     first_frame = pygame.image.tostring(desktop.screen, "RGB")
