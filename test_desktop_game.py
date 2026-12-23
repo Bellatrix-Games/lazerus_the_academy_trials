@@ -205,7 +205,7 @@ class DesktopGameTests(unittest.TestCase):
                 desktop.bridge.close()
                 worker.join(timeout=2)
 
-    def test_successful_spells_each_emit_one_cut_in(self):
+    def test_successful_spells_each_emit_one_effect(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.bridge = GameBridge()
         desktop.error = None
@@ -483,24 +483,54 @@ class DesktopGameTests(unittest.TestCase):
                     desktop.animation_duration = 1
                     scene = desktop._scene_rect()
                     for spell in game.SPELL_DATA:
+                        desktop.screen.fill((25, 30, 35))
                         desktop.animation_note = spell
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
-                        self.assertEqual(desktop.spell_scene_cache_key, (spell, scene.size))
+                        desktop._draw_spell_effect(scene, desktop.animation_started + 0.5)
+                        self.assertEqual(desktop.spell_effect_cache_key, (spell, scene.size))
+                        changed = desktop.screen.copy()
+                        changed.fill((25, 30, 35), special_flags=pygame.BLEND_RGB_SUB)
+                        unchanged = pygame.mask.from_threshold(changed, (0, 0, 0, 255), (1, 1, 1, 255))
+                        unchanged.invert()
+                        bounds = unchanged.get_bounding_rects()
+                        self.assertTrue(bounds, spell)
+                        self.assertTrue(all(scene.contains(rect) for rect in bounds), spell)
                     desktop.animation_note = "Spark"
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started)
+                    desktop.screen.fill((25, 30, 35))
+                    desktop._draw_spell_effect(scene, desktop.animation_started)
                     first_frame = pygame.image.tostring(desktop.screen, "RGB")
-                    desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.9)
+                    desktop._draw_spell_effect(scene, desktop.animation_started + 0.5)
                     self.assertNotEqual(first_frame, pygame.image.tostring(desktop.screen, "RGB"))
+                    def effect_bounds(spell, progress):
+                        desktop.screen.fill((25, 30, 35))
+                        desktop.animation_note = spell
+                        desktop._draw_spell_effect(scene, desktop.animation_started + progress)
+                        changed = desktop.screen.copy()
+                        changed.fill((25, 30, 35), special_flags=pygame.BLEND_RGB_SUB)
+                        mask = pygame.mask.from_threshold(changed, (0, 0, 0, 255), (1, 1, 1, 255))
+                        mask.invert()
+                        rectangles = mask.get_bounding_rects()
+                        self.assertTrue(rectangles, spell)
+                        return rectangles[0].unionall(rectangles[1:])
+
+                    self.assertGreater(effect_bounds("Fireball", .7).centerx,
+                                       effect_bounds("Fireball", .3).centerx)
+                    self.assertLess(effect_bounds("Minor Mend", .5).centerx, scene.centerx)
+                    self.assertGreater(effect_bounds("Absolute Zero", .5).centerx, scene.centerx)
+                    spark = effect_bounds("Spark", .5)
+                    self.assertGreater(spark.left, scene.x + scene.width * .30)
+                    self.assertGreater(spark.centery, scene.y + scene.height * .65)
                     skipped = desktop.active_animation
+                    desktop.player_animation.play("cast", 2)
                     desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
                     self.assertTrue(skipped.is_set())
                     self.assertIsNone(desktop.active_animation)
+                    self.assertEqual(desktop.player_animation.name, "idle")
                     desktop.active_animation = threading.Event()
                     reduced = desktop.active_animation
                     desktop._toggle_reduced_motion()
                     self.assertTrue(reduced.is_set())
                     with patch.object(pygame.image, "load") as load:
-                        desktop._draw_spell_cut_in(scene, desktop.animation_started + 0.5)
+                        desktop._draw_spell_effect(scene, desktop.animation_started + 0.5)
                         load.assert_not_called()
                     desktop.reduced_motion = False
                     desktop.active_animation = None
@@ -703,6 +733,63 @@ class DesktopGameTests(unittest.TestCase):
             finally:
                     desktop.bridge.close()
                     pygame.quit()
+
+    def test_cast_animates_apprentice_and_skip_clears_the_pose(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                desktop._consume_events()
+                finished = threading.Event()
+                desktop.bridge.events.put(("animation", "cast", {"spell": "Fireball"}, finished))
+                desktop._consume_events()
+                self.assertEqual(desktop.player_animation.name, "cast")
+                self.assertEqual(desktop.animation_duration, 2.4)
+                atlas = desktop.apprentice_styles[desktop.apprentice_style]
+                self.assertIsNot(atlas.frame("cast", 0, 2.4, 1.2), atlas.rows["idle"][0])
+                with patch("desktop_game.time.monotonic", return_value=desktop.animation_started + 1.2), \
+                     patch.object(desktop, "_draw_apprentice") as draw_apprentice:
+                    desktop._draw()
+                    self.assertGreater(draw_apprentice.call_args.args[0],
+                                       desktop._scene_rect().x + int(desktop._scene_rect().width * .30))
+                desktop._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+                self.assertTrue(finished.is_set())
+                self.assertEqual(desktop.player_animation.name, "idle")
+            finally:
+                desktop.bridge.close()
+                pygame.quit()
+
+    def test_opponent_name_is_in_side_panel_not_battle_art(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                desktop.intro_finished = True
+                for style in ("A", "B"):
+                    atlas = desktop.apprentice_styles[style]
+                    self.assertIs(atlas, desktop.appearance_cache[(style, "Brown", "Dark")])
+                    self.assertIsNot(atlas.frame("cast", 0, 2.4, 1.2), atlas.rows["idle"][0])
+                normal_updates = desktop._updates_rect()
+                for name in ("Grimoire Gremlin", "Veteran Hexfang Wolf", "The Celestial Devourer", "Unknown Foe"):
+                    desktop.enemy_name = name
+                    scene = desktop._scene_rect()
+                    with patch.object(desktop, "_draw_text", wraps=desktop._draw_text) as draw_text:
+                        desktop._draw_enemy(scene.centerx, scene.bottom - 28, time.monotonic())
+                        draw_text.assert_not_called()
+                        desktop._draw()
+                        labels = desktop._enemy_label_lines()
+                        calls = [call for call in draw_text.call_args_list if call.args[0] in labels]
+                        self.assertEqual([call.args[0] for call in calls], labels)
+                        self.assertTrue(all(call.args[1][0] > scene.right for call in calls))
+                        self.assertTrue(all(call.args[1][1] < desktop._updates_rect().top for call in calls))
+                    self.assertLess(desktop._updates_rect().height, normal_updates.height)
+                desktop.enemy_name = ""
+                self.assertEqual(desktop._updates_rect(), normal_updates)
+            finally:
+                desktop.bridge.close()
+                pygame.quit()
 
     def test_defeat_frames_hold_until_restart_for_both_apprentices(self):
         with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
