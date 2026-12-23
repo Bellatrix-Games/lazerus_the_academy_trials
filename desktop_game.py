@@ -27,6 +27,41 @@ CREDITS_FADE_DURATION = 0.6
 HAIR_COLORS = ("Black", "Brown", "Blond", "Silver", "Red", "Blue")
 ROBE_COLORS = ("Dark", "Light")
 APPRENTICE_ROWS = ("idle", "walk", "cast", "attack", "hit", "defeat", "victory")
+SPELL_EFFECT_TYPES = {
+    "Spark": "bolt", "Advanced Spark": "bolt", "Searing Rune": "rune",
+    "Mana Leech": "leech", "Fireball": "projectile", "Inferno": "wave",
+    "Hellfire": "wave", "Ice Shard": "projectile", "Glacial Spike": "spike",
+    "Absolute Zero": "target", "Reflect": "shield", "Dodge": "dodge",
+    "Minor Mend": "heal", "Greater Restore": "heal",
+}
+# Relative to the battle scene: x, y, width, height.
+SPELL_EFFECT_LAYOUTS = {
+    "bolt": (0.36, 0.66, 0.40, 0.20),
+    "rune": (0.49, 0.64, 0.34, 0.42),
+    "leech": (0.30, 0.66, 0.45, 0.20),
+    "projectile": (0.24, 0.65, 0.27, 0.22),
+    "wave": (0.27, 0.44, 0.55, 0.51),
+    "spike": (0.48, 0.50, 0.36, 0.52),
+    "target": (0.40, 0.41, 0.48, 0.62),
+    "shield": (0.15, 0.44, 0.45, 0.55),
+    "dodge": (0.12, 0.49, 0.38, 0.43),
+    "heal": (0.14, 0.42, 0.33, 0.59),
+}
+# Progress, opacity, horizontal scale, vertical scale, horizontal translation.
+SPELL_EFFECT_FRAMES = {
+    "bolt": ((0, 0, .12, 1, 0), (.35, .92, 1, 1, 0),
+             (.72, .92, 1, 1, 0), (1, 0, 1, 1, 0)),
+    "leech": ((0, 0, .85, 1, .05), (.35, .9, 1, 1, 0),
+              (.75, .9, 1, 1, -.04), (1, 0, .9, 1, -.07)),
+    "projectile": ((0, 0, .7, .7, 0), (.15, 1, .8, .8, .08),
+                   (.75, 1, 1, 1, 1.33), (1, 0, 1.15, 1.15, 1.43)),
+    "wave": ((0, 0, .65, .65, -.1), (.5, .9, 1, 1, .02),
+             (1, 0, 1.08, 1.08, .08)),
+    "spike": ((0, 0, 1, .15, 0), (.45, 1, 1, 1, 0),
+              (.72, 1, 1, 1, 0), (1, 0, 1, 1, 0)),
+    "bloom": ((0, 0, .65, .65, 0), (.38, .9, 1, 1, 0),
+              (.7, .9, 1.04, 1.04, 0), (1, 0, 1.08, 1.08, 0)),
+}
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
@@ -273,15 +308,8 @@ class AnimatedDesktopGame:
         character_directory = asset_directory / "characters"
         self.appearance_directory = character_directory / "appearances"
         self.appearance_cache = {}
-        apprentice_rows = ("idle", "walk", "cast", "hit", "victory", "defeat")
-        self.apprentice_styles = {
-            style: SpriteAtlas(
-                character_directory / f"apprentice_{style.lower()}_actions.png",
-                apprentice_rows,
-                (240, 240),
-            )
-            for style in ("A", "B")
-        }
+        self.apprentice_styles = {style: self._load_appearance(style, "Brown", "Dark")
+                                  for style in ("A", "B")}
         self.apprentice_style = "A"
         self.apprentice_hair = "Brown"
         self.apprentice_robe = "Dark"
@@ -342,9 +370,9 @@ class AnimatedDesktopGame:
         }
         self.background_cache_key = None
         self.background_cache_surface = None
-        self.spell_scene_directory = asset_directory / "spell_scenes"
-        self.spell_scene_cache_key = None
-        self.spell_scene_cache_surface = None
+        self.spell_effect_directory = asset_directory / "spell_effects"
+        self.spell_effect_cache_key = None
+        self.spell_effect_cache_surface = None
         self.bridge = GameBridge()
         self.messages = []
         self.update_scroll = 0
@@ -396,15 +424,22 @@ class AnimatedDesktopGame:
             sprites[name] = sprite
         return sprites
 
-    def _set_appearance(self, style, hair, robe):
+    def _load_appearance(self, style, hair, robe):
         key = (style, hair, robe)
         if key not in self.appearance_cache:
             path = self.appearance_directory / (
                 f"apprentice_{style.lower()}_{hair.lower()}_{robe.lower()}.png"
             )
-            self.appearance_cache[key] = SpriteAtlas(path, APPRENTICE_ROWS, (240, 240))
-        self.apprentice_styles[style] = self.appearance_cache[key]
-        self.apprentice_style, self.apprentice_hair, self.apprentice_robe = key
+            atlas = SpriteAtlas(path, APPRENTICE_ROWS, (240, 240))
+            # The original cast frames contain a purple spell baked into the artwork.
+            clean_poses = (0, 1, 1, 0) if style == "A" else (0, 2, 2, 3)
+            atlas.rows["cast"] = tuple(atlas.rows["attack"][index] for index in clean_poses)
+            self.appearance_cache[key] = atlas
+        return self.appearance_cache[key]
+
+    def _set_appearance(self, style, hair, robe):
+        self.apprentice_styles[style] = self._load_appearance(style, hair, robe)
+        self.apprentice_style, self.apprentice_hair, self.apprentice_robe = style, hair, robe
 
     def _run_game(self):
         missing = object()
@@ -585,7 +620,7 @@ class AnimatedDesktopGame:
                 self.active_animation_name = name
                 self.animation_started = time.monotonic()
                 self.animation_duration = {
-                    "cast": 1.8,
+                    "cast": 2.4,
                     "hit": 0.45,
                     "boss-warning": 0.8,
                 }.get(name, 0.6)
@@ -721,6 +756,12 @@ class AnimatedDesktopGame:
                 self.active_animation = None
         self._add_message(f"Reduced motion {'on' if self.reduced_motion else 'off'}.")
 
+    def _skip_animation(self):
+        self.active_animation.set()
+        self.active_animation = None
+        if self.active_animation_name == "cast":
+            self.player_animation = Animation()
+
     def _advance_dialogue(self, now=None):
         if self.dialogue is None:
             return
@@ -795,8 +836,7 @@ class AnimatedDesktopGame:
             elif event.key == pygame.K_PAGEDOWN:
                 self._change_option_page(1)
             elif event.key == pygame.K_SPACE and self.active_animation:
-                self.active_animation.set()
-                self.active_animation = None
+                self._skip_animation()
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 if self.focused_option is not None and not self.input_text.strip():
                     options = self._all_options()
@@ -814,8 +854,7 @@ class AnimatedDesktopGame:
                 self.bridge.close()
                 return False
             if event.key == pygame.K_SPACE and self.active_animation:
-                self.active_animation.set()
-                self.active_animation = None
+                self._skip_animation()
             elif event.key == pygame.K_F2:
                 self._toggle_reduced_motion()
         return True
@@ -869,7 +908,15 @@ class AnimatedDesktopGame:
         return pygame.Rect(right + 18, self.screen.get_height() - 74 + self._prompt_offset(), 424, 36)
 
     def _updates_rect(self):
-        return pygame.Rect(self.screen.get_width() - 462, 126, 424, 255)
+        name_height = len(self._enemy_label_lines()) * self.small_font.get_linesize()
+        if name_height:
+            name_height += 12
+        return pygame.Rect(self.screen.get_width() - 462, 126 + name_height, 424, 255 - name_height)
+
+    def _enemy_label_lines(self):
+        if not self.enemy_name:
+            return []
+        return wrap_text(f"Facing: {self.enemy_name}", self.small_font, 424)
 
     def _update_lines(self):
         return [line for message in self.messages
@@ -1092,7 +1139,6 @@ class AnimatedDesktopGame:
             rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
             pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
             self.screen.blit(sprite, rect)
-            self._draw_text(self.enemy_name, (center_x - 85, floor_y - 132), self.small_font, COLORS["white"])
             return
         bounce = math.sin(now * 3.2) * 5 if animation.name == "idle" and not self.reduced_motion else 0
         wobble = math.sin(progress * math.pi) * 8 if animation.name == "hit" and not self.reduced_motion else 0
@@ -1105,12 +1151,6 @@ class AnimatedDesktopGame:
         if sprite:
             rect = sprite.get_rect(midbottom=(x, y + 5))
             self.screen.blit(sprite, rect)
-            self._draw_text(
-                self.enemy_name,
-                (x - 105, rect.top - self.small_font.get_linesize() - 4),
-                self.small_font,
-                COLORS["white"],
-            )
             return
         pygame.draw.ellipse(self.screen, (27, 17, 38), (x - 54, y - 9, 108, 18))
         color = (100, 55, 127) if "Sprite" in self.enemy_name else (82, 59, 106)
@@ -1119,7 +1159,6 @@ class AnimatedDesktopGame:
         pygame.draw.polygon(self.screen, color, [(x + 27, y - 42), (x + 53, y - 13), (x + 16, y - 25)])
         pygame.draw.circle(self.screen, COLORS["violet_light"], (x - 13, y - 60), 5)
         pygame.draw.circle(self.screen, COLORS["violet_light"], (x + 13, y - 60), 5)
-        self._draw_text(self.enemy_name, (x - 85, y - 132), self.small_font, COLORS["white"])
 
     def _draw_bar(self, label, value, maximum, rect, color):
         pygame.draw.rect(self.screen, (63, 45, 70), rect, border_radius=8)
@@ -1130,34 +1169,69 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
-    def _draw_spell_cut_in(self, scene, now):
+    def _draw_spell_effect(self, scene, now):
         if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
             return
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
         spell = self.animation_note
+        effect_type = SPELL_EFFECT_TYPES[spell]
+        x, y, width, height = SPELL_EFFECT_LAYOUTS[effect_type]
+        box = pygame.Rect(scene.x + round(x * scene.width), scene.y + round(y * scene.height),
+                          max(1, round(width * scene.width)), max(1, round(height * scene.height)))
         key = (spell, scene.size)
-        if key != self.spell_scene_cache_key:
-            path = self.spell_scene_directory / f"{asset_slug(spell)}.jpg"
-            image = pygame.image.load(str(path)).convert()
-            scale = max(scene.width / image.get_width(), scene.height / image.get_height()) * 1.08
-            size = (math.ceil(image.get_width() * scale), math.ceil(image.get_height() * scale))
-            self.spell_scene_cache_surface = pygame.transform.smoothscale(image, size)
-            self.spell_scene_cache_key = key
-        image = self.spell_scene_cache_surface
-        offset_x = round((image.get_width() - scene.width) * progress)
-        offset_y = round((image.get_height() - scene.height) * (1 - progress))
+        if key != self.spell_effect_cache_key:
+            path = self.spell_effect_directory / f"{asset_slug(spell)}.png"
+            image = pygame.image.load(str(path)).convert_alpha()
+            image = image.subsurface(image.get_bounding_rect(min_alpha=16))
+            scale = min(box.width / image.get_width(), box.height / image.get_height())
+            size = (max(1, round(image.get_width() * scale)), max(1, round(image.get_height() * scale)))
+            image = pygame.transform.smoothscale(image, size)
+            self.spell_effect_cache_surface = pygame.Surface(box.size, pygame.SRCALPHA)
+            self.spell_effect_cache_surface.blit(image, image.get_rect(center=(box.width // 2, box.height // 2)))
+            self.spell_effect_cache_key = key
+
+        frames = SPELL_EFFECT_FRAMES.get(effect_type, SPELL_EFFECT_FRAMES["bloom"])
+        for start, end in zip(frames, frames[1:]):
+            if progress <= end[0]:
+                fraction = (progress - start[0]) / (end[0] - start[0])
+                fraction = fraction * fraction * (3 - 2 * fraction)
+                opacity, scale_x, scale_y, shift_x = (
+                    a + (b - a) * fraction for a, b in zip(start[1:], end[1:])
+                )
+                break
+        if opacity <= 0:
+            return
+        size = (max(1, round(box.width * scale_x)), max(1, round(box.height * scale_y)))
+        effect = pygame.transform.smoothscale(self.spell_effect_cache_surface, size)
+        effect.set_alpha(round(opacity * 255))
+        rect = effect.get_rect(center=box.center)
+        if effect_type == "bolt":
+            rect.left = box.left
+        elif effect_type == "spike":
+            rect.bottom = box.bottom
+        rect.x += round(shift_x * box.width)
+
+        # Match the demo's screen blend, including the PNG's alpha and fade.
+        visible = rect.clip(scene).clip(self.screen.get_rect()).clip(self.screen.get_clip())
+        if not visible:
+            return
+        light = pygame.Surface(rect.size).convert()
+        light.fill((0, 0, 0))
+        light.blit(effect, (0, 0))
+        light = light.subsurface(visible.move(-rect.x, -rect.y))
+        inverse = pygame.Surface(visible.size).convert()
+        inverse.fill((255, 255, 255))
+        inverse.blit(self.screen, (0, 0), visible, special_flags=pygame.BLEND_RGB_SUB)
+        inverse_light = pygame.Surface(visible.size).convert()
+        inverse_light.fill((255, 255, 255))
+        inverse_light.blit(light, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+        inverse.blit(inverse_light, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        blended = pygame.Surface(visible.size).convert()
+        blended.fill((255, 255, 255))
+        blended.blit(inverse, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
         old_clip = self.screen.get_clip()
         self.screen.set_clip(scene)
-        self.screen.blit(image, (scene.x - offset_x, scene.y - offset_y))
-        family = game.spell_family(spell)
-        color = ((255, 156, 70) if family == "Fireball" or spell == "Searing Rune" else
-                 (134, 224, 255) if family == "Ice Shard" else
-                 (165, 255, 153) if spell in ("Minor Mend", "Greater Restore") else
-                 COLORS["violet_light"])
-        for index in range(8):
-            x = scene.x + int(scene.width * ((index * 0.37 + progress * 0.08) % 1))
-            y = scene.y + int(scene.height * ((index * 0.23 - progress * 0.18) % 1))
-            pygame.draw.circle(self.screen, color, (x, y), 2 + index % 2)
+        self.screen.blit(blended, visible)
         self.screen.set_clip(old_clip)
 
     def _draw_option_button(self, index, option):
@@ -1254,11 +1328,21 @@ class AnimatedDesktopGame:
         if not self.player_defeated:
             self.player_animation.update(now)
         self.enemy_animation.update(now)
-        self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        apprentice_x = scene.x + int(scene.width * 0.30)
+        if (not self.reduced_motion and self.active_animation and self.active_animation_name == "cast"
+                and self.animation_duration > 0):
+            progress = max(0.0, min(1.0, (now - self.animation_started) / self.animation_duration))
+            if self.animation_note == "Dodge":
+                retreat = progress / .45 if progress < .45 else (1 - progress) / .55
+                retreat = retreat * retreat * (3 - 2 * retreat)
+                apprentice_x -= round(scene.width * .075 * retreat)
+            else:
+                apprentice_x += round(scene.width * .015 * math.sin(math.pi * progress))
+        self._draw_apprentice(apprentice_x, floor_y, now)
         if not self.intro_finished:
             self._draw_lazerus_intro(scene.x + int(scene.width * 0.72), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
-        self._draw_spell_cut_in(scene, now)
+        self._draw_spell_effect(scene, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
             if elapsed >= self.animation_duration:
@@ -1308,6 +1392,9 @@ class AnimatedDesktopGame:
                 border_radius=18,
             )
         update_rect = self._updates_rect()
+        for index, line in enumerate(self._enemy_label_lines()):
+            self._draw_text(line, (update_rect.x, 132 + index * self.small_font.get_linesize()),
+                            self.small_font, COLORS["ink"])
         visible_messages = self._visible_update_lines()
         y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()
         for line in visible_messages:
