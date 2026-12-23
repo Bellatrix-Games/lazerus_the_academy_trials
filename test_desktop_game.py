@@ -56,6 +56,42 @@ class DesktopGameTests(unittest.TestCase):
         animation.update(animation.started + 2)
         self.assertEqual(animation.name, "idle")
 
+    def test_boss_portraits_use_battle_motion_and_reduced_motion_stays_still(self):
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}), \
+             patch.object(game, "start_game", lambda: None):
+            desktop = AnimatedDesktopGame()
+            desktop.worker.join(timeout=2)
+            try:
+                desktop.screen = pygame.Surface((500, 400), pygame.SRCALPHA)
+                desktop._draw_text = lambda *args: None
+
+                def bounds_at(action, progress):
+                    desktop.screen.fill((0, 0, 0, 0))
+                    desktop.enemy_animation.name = action
+                    desktop.enemy_animation.started = 0
+                    desktop.enemy_animation.duration = 1
+                    desktop._draw_enemy(250, 320, progress)
+                    return desktop.screen.get_bounding_rect(min_alpha=32)
+
+                for name in game.BOSS_NAMES:
+                    with self.subTest(boss=name):
+                        desktop.enemy_name = name
+                        self.assertEqual(desktop.boss_sprites[name].get_alpha(), 255)
+                        self.assertTrue(bounds_at("idle", .1))
+                        self.assertGreater(bounds_at("entrance", .1).x, bounds_at("entrance", .9).x)
+                        self.assertLess(bounds_at("attack", .5).x, bounds_at("attack", .1).x)
+                        self.assertGreater(bounds_at("hit", .5).x, bounds_at("hit", .1).x)
+                        self.assertGreater(bounds_at("defeat", .9).y, bounds_at("defeat", .1).y)
+                        desktop.reduced_motion = True
+                        for action in ("entrance", "attack", "hit", "defeat"):
+                            self.assertEqual(bounds_at(action, .1), bounds_at(action, .9))
+                        desktop.reduced_motion = False
+                desktop.enemy_name = "Shadow Lord Ascendant 3"
+                self.assertTrue(bounds_at("attack", .5))
+            finally:
+                desktop.bridge.close()
+                pygame.quit()
+
     def test_apprentice_visible_feet_are_aligned_to_floor(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.screen = pygame.Surface((300, 300), pygame.SRCALPHA)

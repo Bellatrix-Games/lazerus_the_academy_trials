@@ -329,6 +329,7 @@ class AnimatedDesktopGame:
             asset_directory / "bosses",
             game.BOSS_NAMES,
             (250, 250),
+            opacity=255,
         )
         background_directory = asset_directory / "backgrounds"
         self.backgrounds = {
@@ -380,7 +381,7 @@ class AnimatedDesktopGame:
         self.worker.start()
 
     @staticmethod
-    def _load_roster_sprites(directory, names, size):
+    def _load_roster_sprites(directory, names, size, opacity=235):
         sprites = {}
         for name in names:
             path = directory / f"{asset_slug(name)}.png"
@@ -392,7 +393,7 @@ class AnimatedDesktopGame:
                 sprite, (max(1, round(sprite.get_width() * scale)),
                          max(1, round(sprite.get_height() * scale)))
             )
-            sprite.set_alpha(235)
+            sprite.set_alpha(opacity)
             sprites[name] = sprite
         return sprites
 
@@ -1097,9 +1098,10 @@ class AnimatedDesktopGame:
         bounce = math.sin(now * 3.2) * 5 if animation.name == "idle" and not self.reduced_motion else 0
         wobble = math.sin(progress * math.pi) * 8 if animation.name == "hit" and not self.reduced_motion else 0
         lunge = math.sin(progress * math.pi) * 30 if animation.name == "attack" and not self.reduced_motion else 0
+        entrance_shift = 35 * (1 - progress) ** 2 if animation.name == "entrance" and not self.reduced_motion else 0
         exit_shift = progress * 150 if animation.name == "exit" and not self.reduced_motion else 0
         defeat_sink = progress * 70 if animation.name == "defeat" and not self.reduced_motion else 0
-        x = int(center_x + wobble - lunge + exit_shift)
+        x = int(center_x + wobble - lunge + entrance_shift + exit_shift)
         y = int(floor_y + bounce + defeat_sink)
         sprite = self.boss_sprites.get(asset_name) or self.monster_sprites.get(asset_name)
         if sprite:

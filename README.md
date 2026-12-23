@@ -165,7 +165,9 @@ him still and removes fades.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
 roaming monsters and 15 bosses use portraits with simple motion, not full
-frame-by-frame animations. The desktop version is a playtest and still needs
+frame-by-frame animations. Boss portraits are fully opaque, with the same
+entrance, hit, attack, and defeat motion used for other portrait-based enemies.
+The desktop version is a playtest and still needs
 visual review and playtesting.
 When the apprentice falls in combat, their defeat pose remains visible until
 the game restarts. Reduced motion shows the final pose without animating it.
