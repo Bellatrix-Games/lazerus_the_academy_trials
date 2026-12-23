@@ -20,6 +20,10 @@ import lazerus_the_academy_trials as game
 
 WIDTH, HEIGHT = 1280, 760
 FPS = 60
+CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
+CREDITS_CARDS = (game.GAME_NAME, "Created by: Bellatrix Games", CREDITS_GOODBYE)
+CREDITS_CARD_DURATION = 5.0
+CREDITS_FADE_DURATION = 0.6
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
@@ -236,12 +240,14 @@ class SpriteAtlas:
                 frames.append(pygame.transform.smoothscale(frame, display_size))
             self.rows[name] = tuple(frames)
 
-    def frame(self, animation, started, duration, now, reduced_motion=False):
+    def frame(self, animation, started, duration, now, reduced_motion=False, idle_fps=2.5):
         frames = self.rows.get(animation, self.rows["idle"])
         if reduced_motion:
+            if animation == "defeat":
+                return frames[-1]
             return self.rows["idle"][0]
         if animation == "idle":
-            index = int(now * 2.5) % len(frames)
+            index = int(now * idle_fps) % len(frames)
         else:
             progress = 1.0 if duration <= 0 else min(1.0, max(0.0, (now - started) / duration))
             index = min(int(progress * len(frames)), len(frames) - 1)
@@ -257,6 +263,9 @@ class AnimatedDesktopGame:
         self.font = pygame.font.SysFont("georgia", 18)
         self.small_font = pygame.font.SysFont("georgia", 15)
         self.title_font = pygame.font.SysFont("georgia", 28, bold=True)
+        dialogue_fonts = "palatino linotype,book antiqua,georgia,dejavuserif"
+        self.lazerus_dialogue_font = pygame.font.SysFont(dialogue_fonts, 20)
+        self.lazerus_name_font = pygame.font.SysFont(dialogue_fonts, 20, bold=True, italic=True)
         asset_directory = Path(__file__).resolve().parent / "assets"
         character_directory = asset_directory / "characters"
         apprentice_rows = ("idle", "walk", "cast", "hit", "victory", "defeat")
@@ -280,6 +289,30 @@ class AnimatedDesktopGame:
             ("idle", "walk", "cast", "hit", "victory", "defeat"),
             (120, 120),
         )
+        self.lazerus_scene_sprites = SpriteAtlas(
+            asset_directory / "animations" / "lazerus_actions.png",
+            ("idle", "walk", "cast", "hit", "victory", "defeat"),
+            (220, 220),
+        )
+        sheet = pygame.image.load(str(asset_directory / "animations" / "lazerus_actions.png")).convert_alpha()
+        frame_width = sheet.get_width() // SpriteAtlas.COLUMNS
+        frame_height = sheet.get_height() // SpriteAtlas.ROWS
+        # The victory poses sit lower than their grid row in this artwork.
+        self.lazerus_goodbye_frames = tuple(
+            pygame.transform.smoothscale(
+                sheet.subsurface((column * frame_width, 4 * frame_height + 38,
+                                  frame_width, frame_height + 8)),
+                (330, 340),
+            )
+            for column in range(2)
+        )
+        peace = pygame.image.load(str(asset_directory / "animations" / "lazerus_peace.png")).convert_alpha()
+        bounds = peace.get_bounding_rect(min_alpha=10).inflate(24, 24).clip(peace.get_rect())
+        peace = peace.subsurface(bounds)
+        scale = min(330 / peace.get_width(), 340 / peace.get_height())
+        self.lazerus_peace_sprite = pygame.transform.smoothscale(
+            peace, (round(peace.get_width() * scale), round(peace.get_height() * scale))
+        )
         self.monster_sprites = self._load_roster_sprites(
             asset_directory / "monsters",
             (monster["name"] for monster in game.MONSTERS),
@@ -301,6 +334,9 @@ class AnimatedDesktopGame:
         }
         self.background_cache_key = None
         self.background_cache_surface = None
+        self.spell_scene_directory = asset_directory / "spell_scenes"
+        self.spell_scene_cache_key = None
+        self.spell_scene_cache_surface = None
         self.bridge = GameBridge()
         self.messages = []
         self.update_scroll = 0
@@ -310,6 +346,8 @@ class AnimatedDesktopGame:
         self.prompt = None
         self.dialogue = None
         self.dialogue_page = 0
+        self.credits_page_started = 0.0
+        self.credits_fade_surface = None
         self.intro_finished = False
         self.prompt_animation_started = 0.0
         self.input_text = ""
@@ -319,6 +357,7 @@ class AnimatedDesktopGame:
         self.animation_started = 0.0
         self.animation_duration = 0.0
         self.player_animation = Animation()
+        self.player_defeated = False
         self.enemy_animation = Animation()
         self.enemy_name = ""
         self.enemy_hp = 0
@@ -360,6 +399,7 @@ class AnimatedDesktopGame:
             "animate_resource": game.animate_resource,
             "hit_flash": game.hit_flash,
             "spell_cast_effect": game.spell_cast_effect,
+            "cast_spell": game.cast_spell,
             "boss_warning": game.boss_warning,
             "supports_terminal_controls": game.supports_terminal_controls,
             "accent_print": game.accent_print,
@@ -377,13 +417,21 @@ class AnimatedDesktopGame:
                 self.bridge.say("Lazerus", prompt[len(prefix):])
                 answer = self.bridge.ask("What is your apprentice's name?")
                 while True:
-                    style = self.bridge.ask("Choose your apprentice: 1. A  2. B").strip().upper()
-                    if style in ("1", "A", "2", "B"):
-                        self.bridge.events.put(("appearance", "A" if style in ("1", "A") else "B"))
-                        break
-                    self.bridge.write_line("Please choose A or B (1 or 2).")
-                name_submitted = True
-                return answer
+                    style = self.bridge.ask("Choose your apprentice: 1. Boy  2. Girl").strip().lower()
+                    if style not in ("1", "boy", "a", "2", "girl", "b"):
+                        self.bridge.write_line("Please choose Boy or Girl (1 or 2).")
+                        continue
+                    boy = style in ("1", "boy", "a")
+                    self.bridge.events.put(("appearance", "A" if boy else "B"))
+                    label = "Boy" if boy else "Girl"
+                    while True:
+                        choice = self.bridge.ask(f"Choose {label}? 1. Confirm  2. Back").strip().lower()
+                        if choice in ("1", "confirm"):
+                            name_submitted = True
+                            return answer
+                        if choice in ("2", "back"):
+                            break
+                        self.bridge.write_line("Please choose Confirm or Back (1 or 2).")
             return self.bridge.ask(prompt)
 
         def lazerus_says(text):
@@ -402,15 +450,20 @@ class AnimatedDesktopGame:
             "hit", amount=amount, target=target, critical=critical
         )
         game.spell_cast_effect = lambda spell: self.bridge.animate("cast", spell=spell)
+        def cast_spell(spell, chilled=False):
+            result = patched["cast_spell"](spell, chilled)
+            if result in ("healed", "reflect", "dodge"):
+                self.bridge.animate("cast", spell=spell)
+            return result
+
+        game.cast_spell = cast_spell
         game.boss_warning = lambda message="BOSS APPROACHING": self.bridge.animate(
             "boss-warning", message=message
         )
         game.supports_terminal_controls = lambda: False
         game.accent_print = lambda text, _color: self.bridge.write_line(text)
         def closing_credits():
-            for text in (game.GAME_NAME, "Created by: Bellatrix Games",
-                         "Thanks for playing! Goodbye, apprentice."):
-                self.bridge.say("Credits", text)
+            self.bridge.say("Credits", "")
 
         game.closing_credits = closing_credits
         try:
@@ -451,6 +504,8 @@ class AnimatedDesktopGame:
             elif event[0] == "dialogue":
                 self.dialogue = event[1]
                 self.dialogue_page = 0
+                if self.dialogue.speaker == "Credits":
+                    self.credits_page_started = time.monotonic()
             elif event[0] == "intro-finished":
                 self.intro_finished = True
             elif event[0] == "appearance":
@@ -461,7 +516,7 @@ class AnimatedDesktopGame:
                 self.active_animation_name = name
                 self.animation_started = time.monotonic()
                 self.animation_duration = {
-                    "cast": 0.9,
+                    "cast": 1.8,
                     "hit": 0.45,
                     "boss-warning": 0.8,
                 }.get(name, 0.6)
@@ -525,6 +580,12 @@ class AnimatedDesktopGame:
             self.is_boss_encounter = True
         if "Academy Main Hall" in line or "Endless Ascendant Mode" in line:
             self.is_boss_encounter = False
+            if self.player_defeated:
+                self.player_defeated = False
+                self.player_animation = Animation()
+                self.enemy_name = ""
+                self.enemy_hp = self.enemy_max_hp = 0
+                self.enemy_clear_at = 0
             self._change_scene("hall")
         elif "Academy Shop" in line:
             self._change_scene("shop")
@@ -548,12 +609,9 @@ class AnimatedDesktopGame:
                 self.enemy_name = ""
                 self.enemy_hp = self.enemy_max_hp = 0
         elif "You have fallen in battle" in line:
-            if not self.reduced_motion:
-                self.player_animation.play("defeat", 0.8)
-                self.enemy_clear_at = time.monotonic() + 0.8
-            else:
-                self.enemy_name = ""
-                self.enemy_hp = self.enemy_max_hp = 0
+            self.player_defeated = True
+            self.player_animation.play("defeat", 0 if self.reduced_motion else 0.8)
+            self.enemy_clear_at = 0
         if self.enemy_clear_at:
             self._change_scene("hall", animate_player=False)
 
@@ -586,18 +644,22 @@ class AnimatedDesktopGame:
         self.reduced_motion = not self.reduced_motion
         if self.reduced_motion:
             self.player_animation = Animation()
+            if self.player_defeated:
+                self.player_animation.play("defeat", 0)
             self.enemy_animation = Animation()
             if self.active_animation:
                 self.active_animation.set()
                 self.active_animation = None
         self._add_message(f"Reduced motion {'on' if self.reduced_motion else 'off'}.")
 
-    def _advance_dialogue(self):
+    def _advance_dialogue(self, now=None):
         if self.dialogue is None:
             return
         pages = self._dialogue_pages()
         if self.dialogue_page + 1 < len(pages):
             self.dialogue_page += 1
+            if self.dialogue.speaker == "Credits":
+                self.credits_page_started = time.monotonic() if now is None else now
         else:
             request = self.dialogue
             self.dialogue = None
@@ -745,28 +807,42 @@ class AnimatedDesktopGame:
                 for line in wrap_text(message, self.small_font, self._updates_rect().width)]
 
     def _option_label(self, option):
+        if option[0].lower() == option[1].lower():
+            return option[1]
         return f"{option[0]}. {option[1]}"
 
     def _option_label_fits(self, option):
         return self.small_font.size(self._option_label(option))[0] <= 426
+
+    def _option_detail_text(self, option):
+        if self.prompt and self.prompt.prompt in (
+                "What would you like to buy", "Pick an item number", "Choose a scroll number"):
+            for name in (*game.POTION_DESCRIPTIONS, *game.SCROLL_DATA):
+                if option[1] == name or option[1].startswith((name + " ", name + "(", name + "—")):
+                    detail = (game.POTION_DESCRIPTIONS[name] if name in game.POTION_DESCRIPTIONS
+                              else game.describe_scroll(name))
+                    return f"{self._option_label(option).split(' — ', 1)[0]} — {detail}"
+        if not self._option_label_fits(option):
+            return self._option_label(option)
+        return None
 
     def _detail_option(self):
         if self.prompt is None:
             return None
         for index, option in enumerate(self._visible_options()):
             if self._option_rect(index).collidepoint(pygame.mouse.get_pos()):
-                return option if not self._option_label_fits(option) else None
+                return option if self._option_detail_text(option) else None
         options = self._all_options()
         if self.focused_option is not None and self.focused_option < len(options):
             option = options[self.focused_option]
-            return option if not self._option_label_fits(option) else None
+            return option if self._option_detail_text(option) else None
         return None
 
     def _panel_lines(self):
         option = self._detail_option()
         if option:
             return ["Choice details:", ""] + wrap_text(
-                self._option_label(option), self.small_font, self._updates_rect().width
+                self._option_detail_text(option), self.small_font, self._updates_rect().width
             )
         return self._update_lines()
 
@@ -790,32 +866,71 @@ class AnimatedDesktopGame:
         scene = self._scene_rect()
         return pygame.Rect(scene.x + 12, scene.y + 12, scene.width - 24, 146)
 
+    def _intro_bubble_rect(self):
+        scene = self._scene_rect()
+        width = min(320, scene.width - 24)
+        lines = wrap_text(self.dialogue.prompt, self.lazerus_dialogue_font, width - 32)
+        height = 66 + min(3, len(lines)) * self.lazerus_dialogue_font.get_linesize()
+        anchor_x = scene.x + int(scene.width * 0.72)
+        x = max(scene.x + 12, min(scene.right - 12 - width, anchor_x - width * 2 // 3))
+        y = max(scene.y + 12, scene.bottom - 260 - height - 16)
+        return pygame.Rect(x, y, width, height)
+
+    def _is_intro_dialogue(self):
+        return self.dialogue is not None and self.dialogue.speaker == "Lazerus" and not self.intro_finished
+
     def _dialogue_pages(self):
-        rect = self._dialogue_rect()
-        lines = wrap_text(self.dialogue.prompt, self.font, rect.width - 156)
-        per_page = max(1, (rect.height - 66) // self.font.get_linesize())
+        if self.dialogue.speaker == "Credits":
+            width = min(self.screen.get_width() - 80, 760)
+            per_page = max(1, 100 // self.title_font.get_linesize())
+            pages = []
+            for text in CREDITS_CARDS:
+                lines = wrap_text(text, self.title_font, width - 60)
+                pages.extend(lines[index:index + per_page] for index in range(0, len(lines), per_page))
+            return pages
+        intro = self._is_intro_dialogue()
+        rect = self._intro_bubble_rect() if intro else self._dialogue_rect()
+        font = self.lazerus_dialogue_font if self.dialogue.speaker == "Lazerus" else self.font
+        lines = wrap_text(self.dialogue.prompt, font, rect.width - (32 if intro else 156))
+        per_page = max(1, (rect.height - 66) // font.get_linesize())
         return [lines[index:index + per_page] for index in range(0, len(lines), per_page)]
 
     def _draw_dialogue(self, now):
+        if self._is_intro_dialogue():
+            rect = self._intro_bubble_rect()
+            scene = self._scene_rect()
+            anchor_x = scene.x + int(scene.width * 0.72)
+            tip = (anchor_x, scene.bottom - 227)
+            pygame.draw.polygon(self.screen, COLORS["gold"],
+                                [(anchor_x - 17, rect.bottom - 2),
+                                 (anchor_x + 17, rect.bottom - 2), tip])
+            pygame.draw.polygon(self.screen, COLORS["parchment"],
+                                [(anchor_x - 12, rect.bottom - 3),
+                                 (anchor_x + 12, rect.bottom - 3),
+                                 (tip[0], tip[1] - 4)])
+            pygame.draw.rect(self.screen, COLORS["parchment"], rect, border_radius=16)
+            pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=16)
+            self._draw_text("Lazerus", (rect.x + 16, rect.y + 8), self.lazerus_name_font, COLORS["ink"])
+            pages = self._dialogue_pages()
+            self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
+            for index, line in enumerate(pages[self.dialogue_page]):
+                self._draw_text(line, (rect.x + 16, rect.y + 32 + index * self.lazerus_dialogue_font.get_linesize()),
+                                self.lazerus_dialogue_font, COLORS["ink"])
+            self._draw_text("Click or Enter", (rect.x + 16, rect.bottom - 23),
+                            self.small_font, COLORS["ink"])
+            return
         rect = self._dialogue_rect()
         pygame.draw.rect(self.screen, COLORS["panel"], rect, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=12)
-        if self.dialogue.speaker == "Credits":
-            self._draw_text("Ending Credits", (rect.x + 20, rect.y + 12), self.font, COLORS["gold"])
-            self._draw_wrapped(self.dialogue.prompt, pygame.Rect(rect.x + 20, rect.y + 44,
-                                                               rect.width - 40, 68),
-                               self.font, COLORS["white"])
-            self._draw_text("Click or press Enter to continue", (rect.x + 20, rect.bottom - 23),
-                            self.small_font, COLORS["parchment"])
-            return
         portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion)
         self.screen.blit(portrait, (rect.x + 10, rect.y + 13))
-        self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10), self.font, COLORS["gold"])
+        self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10),
+                        self.lazerus_name_font, COLORS["gold"])
         pages = self._dialogue_pages()
         self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
         for index, line in enumerate(pages[self.dialogue_page]):
-            self._draw_text(line, (rect.x + 140, rect.y + 34 + index * self.font.get_linesize()),
-                            self.font, COLORS["white"])
+            self._draw_text(line, (rect.x + 140, rect.y + 34 + index * self.lazerus_dialogue_font.get_linesize()),
+                            self.lazerus_dialogue_font, COLORS["white"])
         self._draw_text("Click or press Enter to continue", (rect.x + 140, rect.bottom - 23),
                         self.small_font, COLORS["parchment"])
 
@@ -866,7 +981,8 @@ class AnimatedDesktopGame:
 
     def _draw_apprentice(self, center_x, floor_y, now):
         animation = self.player_animation
-        animation.update(now)
+        if not self.player_defeated:
+            animation.update(now)
         sprite = self.apprentice_styles[self.apprentice_style].frame(
             animation.name,
             animation.started,
@@ -876,6 +992,12 @@ class AnimatedDesktopGame:
         )
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
+        self.screen.blit(sprite, rect)
+
+    def _draw_lazerus_intro(self, center_x, floor_y, now):
+        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0.5)
+        rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
+        pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 55, floor_y - 9, 110, 18))
         self.screen.blit(sprite, rect)
 
     def _draw_enemy(self, center_x, floor_y, now):
@@ -938,25 +1060,35 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
-    def _draw_spell_effect(self, scene, now):
+    def _draw_spell_cut_in(self, scene, now):
         if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
             return
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
         spell = self.animation_note
+        key = (spell, scene.size)
+        if key != self.spell_scene_cache_key:
+            path = self.spell_scene_directory / f"{asset_slug(spell)}.jpg"
+            image = pygame.image.load(str(path)).convert()
+            scale = max(scene.width / image.get_width(), scene.height / image.get_height()) * 1.08
+            size = (math.ceil(image.get_width() * scale), math.ceil(image.get_height() * scale))
+            self.spell_scene_cache_surface = pygame.transform.smoothscale(image, size)
+            self.spell_scene_cache_key = key
+        image = self.spell_scene_cache_surface
+        offset_x = round((image.get_width() - scene.width) * progress)
+        offset_y = round((image.get_height() - scene.height) * (1 - progress))
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(scene)
+        self.screen.blit(image, (scene.x - offset_x, scene.y - offset_y))
         family = game.spell_family(spell)
         color = ((255, 156, 70) if family == "Fireball" or spell == "Searing Rune" else
-                 (134, 224, 255) if family == "Ice Shard" else COLORS["violet_light"])
-        start = (scene.x + scene.width * 0.30, scene.bottom - 145)
-        end = (scene.x + scene.width * 0.73, scene.bottom - 145)
-        if spell in game.DAMAGE_SPELLS:
-            for index in range(5):
-                step = max(0.0, progress - index * 0.04)
-                x = round(start[0] + (end[0] - start[0]) * step)
-                y = round(start[1] - math.sin(step * math.pi) * 35)
-                pygame.draw.circle(self.screen, color, (x, y), max(2, 10 - index * 2))
-        else:
-            radius = round(12 + 45 * progress)
-            pygame.draw.circle(self.screen, color, (round(start[0]), round(start[1])), radius, 3)
+                 (134, 224, 255) if family == "Ice Shard" else
+                 (165, 255, 153) if spell in ("Minor Mend", "Greater Restore") else
+                 COLORS["violet_light"])
+        for index in range(8):
+            x = scene.x + int(scene.width * ((index * 0.37 + progress * 0.08) % 1))
+            y = scene.y + int(scene.height * ((index * 0.23 - progress * 0.18) % 1))
+            pygame.draw.circle(self.screen, color, (x, y), 2 + index % 2)
+        self.screen.set_clip(old_clip)
 
     def _draw_option_button(self, index, option):
         rect = self._option_rect(index)
@@ -972,7 +1104,62 @@ class AnimatedDesktopGame:
             label += "..."
         self._draw_text(label, (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
 
+    def _credits_lazerus_frame(self, now):
+        index = 0 if self.reduced_motion else int(now * 2) % len(self.lazerus_goodbye_frames)
+        return self.lazerus_goodbye_frames[index]
+
+    def _credits_fade_alpha(self, now):
+        if self.reduced_motion:
+            return 0
+        elapsed = max(0.0, now - self.credits_page_started)
+        visible = min(1.0, elapsed / CREDITS_FADE_DURATION)
+        if self.dialogue_page < len(self._dialogue_pages()) - 1:
+            visible = min(visible, max(0.0, (CREDITS_CARD_DURATION - elapsed) / CREDITS_FADE_DURATION))
+        return round(255 * (1 - visible))
+
+    def _draw_credits(self, now):
+        width, height = self.screen.get_size()
+        self._draw_background(pygame.Rect(0, 0, width, height))
+        panel = pygame.Rect(0, 55, min(width - 80, 760), 190)
+        panel.centerx = width // 2
+        pygame.draw.rect(self.screen, COLORS["panel"], panel, border_radius=18)
+        pygame.draw.rect(self.screen, COLORS["gold"], panel, 2, border_radius=18)
+        heading = "Ending Credits"
+        self._draw_text(heading, (panel.centerx - self.font.size(heading)[0] // 2, panel.y + 18),
+                        self.font, COLORS["gold"])
+        pages = self._dialogue_pages()
+        self.dialogue_page = min(self.dialogue_page, len(pages) - 1)
+        for index, line in enumerate(pages[self.dialogue_page]):
+            self._draw_text(line, (panel.centerx - self.title_font.size(line)[0] // 2,
+                                   panel.y + 68 + index * self.title_font.get_linesize()),
+                            self.title_font, COLORS["white"])
+        sprite = (self.lazerus_peace_sprite if self.dialogue_page == len(pages) - 1
+                  else self._credits_lazerus_frame(now))
+        self.screen.blit(sprite, sprite.get_rect(midbottom=(width // 2, height - 90)))
+        hint = ("Click or press Enter to finish" if self.dialogue_page == len(pages) - 1
+                else "Click or press Enter to skip")
+        hint_rect = pygame.Rect(0, height - 64, self.small_font.size(hint)[0] + 24, 28)
+        hint_rect.centerx = width // 2
+        pygame.draw.rect(self.screen, COLORS["panel"], hint_rect, border_radius=8)
+        self._draw_text(hint, (width // 2 - self.small_font.size(hint)[0] // 2, height - 55),
+                        self.small_font, COLORS["white"])
+        alpha = self._credits_fade_alpha(now)
+        if alpha:
+            if self.credits_fade_surface is None or self.credits_fade_surface.get_size() != (width, height):
+                self.credits_fade_surface = pygame.Surface((width, height)).convert()
+                self.credits_fade_surface.fill(COLORS["background"])
+            self.credits_fade_surface.set_alpha(alpha)
+            self.screen.blit(self.credits_fade_surface, (0, 0))
+
     def _draw(self):
+        if self.dialogue is not None and self.dialogue.speaker == "Credits":
+            now = time.monotonic()
+            if (self.dialogue_page < len(self._dialogue_pages()) - 1
+                    and now - self.credits_page_started >= CREDITS_CARD_DURATION):
+                self._advance_dialogue(now)
+            self._draw_credits(now)
+            pygame.display.flip()
+            return
         width, height = self.screen.get_size()
         self.screen.fill(COLORS["background"])
         header = pygame.Rect(20, 16, width - 40, 42)
@@ -994,12 +1181,14 @@ class AnimatedDesktopGame:
             self.enemy_name = ""
             self.enemy_hp = self.enemy_max_hp = 0
             self.enemy_clear_at = 0
-        self.player_animation.update(now)
+        if not self.player_defeated:
+            self.player_animation.update(now)
         self.enemy_animation.update(now)
-        if self.intro_finished:
-            self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
+        if not self.intro_finished:
+            self._draw_lazerus_intro(scene.x + int(scene.width * 0.72), floor_y, now)
         self._draw_enemy(scene.x + int(scene.width * 0.73), floor_y, now)
-        self._draw_spell_effect(scene, now)
+        self._draw_spell_cut_in(scene, now)
         if self.active_animation and self.animation_duration:
             elapsed = now - self.animation_started
             if elapsed >= self.animation_duration:
@@ -1007,7 +1196,14 @@ class AnimatedDesktopGame:
                 self.active_animation = None
                 self.animation_note = ""
             elif self.animation_note:
-                self._draw_text(self.animation_note, (scene.centerx - 65, scene.y + 18), self.font, COLORS["violet_light"])
+                if self.active_animation_name == "cast":
+                    label = self.font.size(self.animation_note)
+                    pygame.draw.rect(self.screen, COLORS["panel"],
+                                     (scene.centerx - label[0] // 2 - 8, scene.y + 12,
+                                      label[0] + 16, label[1] + 8), border_radius=6)
+                self._draw_text(self.animation_note,
+                                (scene.centerx - self.font.size(self.animation_note)[0] // 2, scene.y + 16),
+                                self.font, COLORS["violet_light"])
             elif self.active_animation_name == "boss-warning":
                 self._draw_text("BOSS APPROACHING", (scene.centerx - 110, scene.y + 18), self.font, COLORS["gold"])
             elif self.animation_note == "" and elapsed < 0.4:
@@ -1050,7 +1246,7 @@ class AnimatedDesktopGame:
         hints = []
         if len(self._panel_lines()) > update_rect.height // self.small_font.get_linesize():
             hints.append("Scroll: wheel or Up/Down")
-        if self.prompt and any(not self._option_label_fits(option) for option in self._all_options()):
+        if self.prompt and any(self._option_detail_text(option) for option in self._all_options()):
             hints.append("Hover or Tab for details")
         if hints:
             self._draw_text(" | ".join(hints), (right.x + 18, right.y + 40), self.small_font, COLORS["ink"])
