@@ -158,7 +158,9 @@ Up/Down keys when updates extend beyond the panel.
 During encounters, a bestiary card in the side panel identifies the opponent
 and shares a brief description, leaving the battlefield free of name labels.
 Spell and scroll effects play over the current scene and characters without
-changing the camera. Space skips the effect and reduced motion disables it.
+changing the camera. Each elemental scroll appears as a smiling character
+before opening and releasing its spell. Space skips the effect and reduced
+motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
 the cards advance automatically with fades, and the final goodbye waits for a
 click or Enter. Click or press Enter to skip earlier cards. Reduced motion keeps
