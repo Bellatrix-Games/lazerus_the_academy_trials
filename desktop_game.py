@@ -22,7 +22,7 @@ WIDTH, HEIGHT = 1280, 760
 FPS = 60
 SCROLL_DURATION = 2.2
 SCROLL_FLIPPED = {"Scroll of Meteor", "Scroll of Blizzard"}  # projectile art faces left
-SCROLL_STAGES = ((0.0, 0.20), (0.20, 0.38), (0.38, 0.62), (0.62, 0.74), (0.74, 0.88), (0.88, 1.0))
+SCROLL_STAGES = ((0.0, 0.22), (0.22, 0.46), (0.46, 0.69), (0.69, 0.78), (0.78, 0.89), (0.89, 1.0))
 CREDITS_GOODBYE = "Thanks for playing! Goodbye, apprentice."
 CREDITS_CARDS = (game.GAME_NAME, "Created by: Bellatrix Games", CREDITS_GOODBYE)
 CREDITS_CARD_DURATION = 5.0
@@ -33,6 +33,31 @@ APPRENTICE_ROWS = ("idle", "walk", "cast", "attack", "hit", "defeat", "victory")
 RIGHT_FACING_ENEMIES = {
     "Hexfang Wolf", "Cinderhide Orc", "Rogue Arcanist", "Shadow Lord",
     "Frostfang the Eternal", "The Primordial Dragon",
+}
+ENEMY_LORE = {
+    "Grimoire Gremlin": "This mischievous creature lurks among the Academy's books. Its favorite hiding place bites back.",
+    "Soul-Vat Skeleton": "Old soul-vat magic keeps these bones moving. Even empty bones can be dangerous.",
+    "Hexfang Wolf": "Arcane energy has sharpened this wolf's fangs. It stalks the halls with uncanny patience.",
+    "Cinderhide Orc": "Its hide bears the marks of many fiery battles. It charges through danger rather than around it.",
+    "Rogue Arcanist": "This wayward spellcaster roams the Academy's halls. Keep an eye on their magical supplies.",
+    "Animated Quill": "A stray enchantment has given this quill a life of its own. Its nib is sharper than it looks.",
+    "Dust Sprite": "This little spirit gathers in the Academy's neglected corners. A cloud of dust often gives it away.",
+    "Runaway Homunculus": "An experiment slipped free of its maker. Now it scurries through the Academy on its own.",
+    "Shadow Lord": "A formidable presence waits in the dark. Its power has earned it a place among the Academy's greatest threats.",
+    "The Ashen Knight": "This armored warrior carries the weight of countless battles. Ash marks its passage through the arena.",
+    "Frostfang the Eternal": "Frost clings to this ancient opponent. Its icy magic can leave an apprentice reeling.",
+    "The Crystal Tyrant": "Gleaming crystal surrounds this imperious foe. Beneath the brilliance lies a dangerous will.",
+    "Dread Alchemist": "Potions and forbidden experiments are this alchemist's tools. Their concoctions are best admired from a distance.",
+    "The Stormbound King": "Storms answer this ruler's call. A crushing blow can follow even the briefest calm.",
+    "Abyssal Warden": "This guardian watches from the depths. Its presence carries the chill of a place untouched by light.",
+    "The Lich Sovereign": "Ancient magic binds this ruler to the world. Death has done little to diminish its ambition.",
+    "The Academy's First Mage": "The Academy's earliest mage stands among its greatest trials. Old magic still answers that familiar name.",
+    "The Void Matriarch": "A presence from the void gathers its strength. Its magic threatens to swallow the light around it.",
+    "The Iron Colossus": "Heavy iron guards this towering opponent. Each deliberate movement hints at tremendous strength.",
+    "The Thorned Queen": "Thorns surround this regal adversary. Approach with care, even when the arena seems still.",
+    "The Eclipsed Twin": "Light and shadow mingle around this mysterious foe. The eclipse offers little warning of its next move.",
+    "The Primordial Dragon": "This ancient dragon is a force from an older age. Its sheer presence fills the arena.",
+    "The Celestial Devourer": "Lazerus holds this formidable foe responsible for his untimely fall. The final confrontation has been a long time coming.",
 }
 COLORS = {
     "background": (27, 15, 42),
@@ -358,6 +383,8 @@ class AnimatedDesktopGame:
             ).copy().premul_alpha()
             for index in range(6)
         ]
+        projectile = self.magic_effects[0]
+        self.magic_effects[0] = projectile.subsurface(projectile.get_bounding_rect(min_alpha=20)).copy()
         self.bridge = GameBridge()
         self.messages = []
         self.update_scroll = 0
@@ -885,8 +912,25 @@ class AnimatedDesktopGame:
         right = self.screen.get_width() - 480
         return pygame.Rect(right + 18, self.screen.get_height() - 74 + self._prompt_offset(), 424, 36)
 
+    def _enemy_card_lines(self):
+        name = wrap_text(self.enemy_name, self.font, 392)
+        lore = ENEMY_LORE.get(
+            enemy_asset_name(self.enemy_name),
+            "A mysterious opponent stands in your path. Watch carefully and choose your spells wisely.",
+        )
+        return name, wrap_text(lore, self.small_font, 392)
+
+    def _enemy_card_rect(self):
+        if not self.enemy_name:
+            return None
+        name, lore = self._enemy_card_lines()
+        height = 20 + len(name) * self.font.get_linesize() + len(lore) * self.small_font.get_linesize()
+        return pygame.Rect(self.screen.get_width() - 462, 126, 424, height)
+
     def _updates_rect(self):
-        return pygame.Rect(self.screen.get_width() - 462, 126, 424, 255)
+        card = self._enemy_card_rect()
+        top = card.bottom + 10 if card else 126
+        return pygame.Rect(self.screen.get_width() - 462, top, 424, 381 - top)
 
     def _update_lines(self):
         return [line for message in self.messages
@@ -1065,7 +1109,7 @@ class AnimatedDesktopGame:
                 y += math.sin(now * 1.4 + index) * 7
             pygame.draw.circle(self.screen, COLORS["violet_light"], (int(x), int(y)), 2 + index % 2)
 
-    def _draw_apprentice(self, center_x, floor_y, now):
+    def _apprentice_pose(self, center_x, floor_y, now):
         animation = self.player_animation
         if not self.player_defeated:
             animation.update(now)
@@ -1078,6 +1122,10 @@ class AnimatedDesktopGame:
         )
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
         rect.bottom += sprite.get_height() - sprite.get_bounding_rect(min_alpha=32).bottom
+        return sprite, rect
+
+    def _draw_apprentice(self, center_x, floor_y, now):
+        sprite, rect = self._apprentice_pose(center_x, floor_y, now)
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 60, floor_y - 9, 120, 18))
         self.screen.blit(sprite, rect)
 
@@ -1087,9 +1135,7 @@ class AnimatedDesktopGame:
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 55, floor_y - 9, 110, 18))
         self.screen.blit(sprite, rect)
 
-    def _draw_enemy(self, center_x, floor_y, now):
-        if not self.enemy_name:
-            return
+    def _enemy_pose(self, center_x, floor_y, now):
         animation = self.enemy_animation
         animation.update(now)
         progress = animation.progress(now)
@@ -1107,10 +1153,7 @@ class AnimatedDesktopGame:
                 self.reduced_motion,
             )
             rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
-            pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
-            self.screen.blit(sprite, rect)
-            self._draw_text(self.enemy_name, (center_x - 85, floor_y - 132), self.small_font, COLORS["white"])
-            return
+            return sprite, rect, center_x, floor_y, True
         bounce = math.sin(now * 3.2) * 5 if animation.name == "idle" and not self.reduced_motion else 0
         wobble = math.sin(progress * math.pi) * 8 if animation.name == "hit" and not self.reduced_motion else 0
         lunge = math.sin(progress * math.pi) * 30 if animation.name == "attack" and not self.reduced_motion else 0
@@ -1121,13 +1164,17 @@ class AnimatedDesktopGame:
         sprite = self.boss_sprites.get(asset_name) or self.monster_sprites.get(asset_name)
         if sprite:
             rect = sprite.get_rect(midbottom=(x, y + 5))
+            return sprite, rect, x, y, False
+        return None, pygame.Rect(x - 54, y - 100, 108, 100), x, y, False
+
+    def _draw_enemy(self, center_x, floor_y, now):
+        if not self.enemy_name:
+            return
+        sprite, rect, x, y, gremlin = self._enemy_pose(center_x, floor_y, now)
+        if sprite:
+            if gremlin:
+                pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
             self.screen.blit(sprite, rect)
-            self._draw_text(
-                self.enemy_name,
-                (x - 105, rect.top - self.small_font.get_linesize() - 4),
-                self.small_font,
-                COLORS["white"],
-            )
             return
         pygame.draw.ellipse(self.screen, (27, 17, 38), (x - 54, y - 9, 108, 18))
         color = (100, 55, 127) if "Sprite" in self.enemy_name else (82, 59, 106)
@@ -1136,7 +1183,24 @@ class AnimatedDesktopGame:
         pygame.draw.polygon(self.screen, color, [(x + 27, y - 42), (x + 53, y - 13), (x + 16, y - 25)])
         pygame.draw.circle(self.screen, COLORS["violet_light"], (x - 13, y - 60), 5)
         pygame.draw.circle(self.screen, COLORS["violet_light"], (x + 13, y - 60), 5)
-        self._draw_text(self.enemy_name, (x - 85, y - 132), self.small_font, COLORS["white"])
+
+    def _combat_anchors(self, scene, floor_y, now):
+        caster_x = scene.x + int(scene.width * 0.30)
+        sprite, rect = self._apprentice_pose(caster_x, floor_y, now)
+        bounds = sprite.get_bounding_rect(min_alpha=32).move(rect.topleft)
+        caster = bounds.center
+        hand = (bounds.right - bounds.width * 0.12, bounds.top + bounds.height * 0.60)
+        enemy_x = scene.x + int(scene.width * 0.73)
+        if self.enemy_name:
+            sprite, rect, _, _, _ = self._enemy_pose(enemy_x, floor_y, now)
+            if sprite:
+                rect = sprite.get_bounding_rect(min_alpha=32).move(rect.topleft)
+            target = rect.center
+            contact = (rect.left + rect.width * 0.25, rect.centery)
+        else:
+            target = (enemy_x, floor_y - 85)
+            contact = target
+        return caster, hand, target, contact
 
     def _draw_bar(self, label, value, maximum, rect, color):
         pygame.draw.rect(self.screen, (63, 45, 70), rect, border_radius=8)
@@ -1147,7 +1211,22 @@ class AnimatedDesktopGame:
         pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
         self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
 
-    def _draw_effect_frame(self, frame, center, height, opacity, additive=False, angle=0):
+    def _draw_enemy_card(self):
+        card = self._enemy_card_rect()
+        if card is None:
+            return
+        pygame.draw.rect(self.screen, COLORS["panel"], card, border_radius=10)
+        pygame.draw.rect(self.screen, COLORS["gold"], card, 2, border_radius=10)
+        names, lore = self._enemy_card_lines()
+        y = card.y + 8
+        for line in names:
+            self._draw_text(line, (card.x + 12, y), self.font, COLORS["gold"])
+            y += self.font.get_linesize()
+        for line in lore:
+            self._draw_text(line, (card.x + 12, y), self.small_font, COLORS["parchment"])
+            y += self.small_font.get_linesize()
+
+    def _draw_effect_frame(self, frame, center, height, opacity, additive=False, angle=0, contrast=False):
         if opacity <= 0:
             return
         size = (max(1, round(frame.get_width() * height / frame.get_height())), max(1, round(height)))
@@ -1155,13 +1234,18 @@ class AnimatedDesktopGame:
         if angle:
             image = pygame.transform.rotate(image, angle)
         alpha = round(255 * min(1, opacity))
+        position = image.get_rect(center=(round(center[0]), round(center[1])))
         if additive:
+            if contrast:
+                shadow = image.copy()
+                strength = round(alpha * 0.45)
+                shadow.fill((strength, strength, strength, strength), special_flags=pygame.BLEND_RGBA_MULT)
+                self.screen.blit(shadow, position, special_flags=pygame.BLEND_PREMULTIPLIED)
             image.fill((alpha, alpha, alpha), special_flags=pygame.BLEND_RGB_MULT)
-            self.screen.blit(image, image.get_rect(center=(round(center[0]), round(center[1]))),
-                             special_flags=pygame.BLEND_RGB_ADD)
+            self.screen.blit(image, position, special_flags=pygame.BLEND_RGB_ADD)
         else:
             image.set_alpha(alpha)
-            self.screen.blit(image, image.get_rect(center=(round(center[0]), round(center[1]))))
+            self.screen.blit(image, position)
 
     def _draw_spell_effect(self, scene, floor_y, now, behind=False):
         if self.reduced_motion or self.active_animation_name != "cast" or not self.active_animation:
@@ -1169,11 +1253,10 @@ class AnimatedDesktopGame:
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
         spell = self.animation_note
         healing = spell in ("Minor Mend", "Greater Restore")
-        if behind != healing:
+        aura = healing or spell in ("Reflect", "Dodge", "Searing Rune")
+        if aura and not behind:
             return
-        caster = (scene.x + scene.width * 0.30, floor_y - 105)
-        hand = (caster[0] + 52, caster[1] - 25)
-        target = (scene.x + scene.width * 0.73, floor_y - 105)
+        caster, hand, target, contact = self._combat_anchors(scene, floor_y, now)
         old_clip = self.screen.get_clip()
         self.screen.set_clip(scene)
         try:
@@ -1182,7 +1265,7 @@ class AnimatedDesktopGame:
                          "Greater Restore": 4, "Searing Rune": 5}[spell]
                 center = target if spell == "Searing Rune" else caster
                 opacity = (0.6 if healing else 0.72) * min(1, progress / 0.2, (1 - progress) / 0.25)
-                height = min(scene.height * (0.75 if healing else 0.53), 320 if healing else 225)
+                height = min(scene.height * (0.75 if healing else 0.65), 320 if healing else 280)
                 height *= 0.8 + 0.2 * math.sin(progress * math.pi)
                 self._draw_effect_frame(self.magic_effects[index], center, height, opacity,
                                         additive=True, angle=math.sin(progress * math.pi * 2) * 5)
@@ -1190,7 +1273,7 @@ class AnimatedDesktopGame:
 
             if spell == "Mana Leech":
                 projectile = self.magic_effects[0]
-                impact = self.magic_effects[0]
+                impact = self._scroll_frames("Scroll of Thunder")[5]
                 power = 1
             else:
                 family = game.spell_family(spell)
@@ -1201,15 +1284,25 @@ class AnimatedDesktopGame:
                 power = {"Inferno": 1.2, "Hellfire": 1.4, "Glacial Spike": 1.2,
                          "Absolute Zero": 1.4, "Advanced Spark": 1.2}.get(spell, 1)
 
-            travel = max(0.0, min(1.0, (progress - 0.20) / 0.48))
-            center = (hand[0] + (target[0] - hand[0]) * travel,
-                      hand[1] + (target[1] - hand[1]) * travel)
-            projectile_opacity = min(1, progress / 0.15, max(0, (0.78 - progress) / 0.12))
-            self._draw_effect_frame(projectile, center, min(scene.height * 0.24, 100) * power,
-                                    projectile_opacity, additive=spell == "Mana Leech")
-            impact_opacity = max(0, min(1, (progress - 0.58) / 0.12, (1 - progress) / 0.25))
-            self._draw_effect_frame(impact, target, min(scene.height * 0.43, 175) * power,
-                                    impact_opacity, additive=spell == "Mana Leech")
+            if behind:
+                impact_opacity = max(0, min(0.8, (progress - 0.65) / 0.12, (1 - progress) / 0.22))
+                self._draw_effect_frame(impact, target, min(scene.height * 0.40, 165) * power,
+                                        impact_opacity)
+            else:
+                travel = max(0.0, min(1.0, (progress - 0.45) / 0.27))
+                height = min(scene.height * 0.21, 86) * power
+                aspect = projectile.get_width() / projectile.get_height()
+                height = min(height, max(1, contact[0] - hand[0]) * 0.65 / aspect)
+                half_width = height * aspect / 2
+                start_x, end_x = hand[0] + half_width, contact[0] - half_width
+                center = (start_x + (end_x - start_x) * travel,
+                          hand[1] + (contact[1] - hand[1]) * travel)
+                projectile_opacity = max(0, min(0.85, (progress - 0.40) / 0.10, (0.82 - progress) / 0.14))
+                self._draw_effect_frame(projectile, center, height,
+                                        projectile_opacity, additive=spell == "Mana Leech",
+                                        contrast=spell == "Mana Leech")
+                impact_opacity = max(0, min(0.35, (progress - 0.68) / 0.15, (0.98 - progress) / 0.25))
+                self._draw_effect_frame(impact, contact, min(scene.height * 0.16, 65) * power, impact_opacity)
         finally:
             self.screen.set_clip(old_clip)
 
@@ -1227,13 +1320,12 @@ class AnimatedDesktopGame:
             self.scroll_sheets[scroll] = frames
         return self.scroll_sheets[scroll]
 
-    def _draw_scroll_effect(self, scene, floor_y, now):
+    def _draw_scroll_effect(self, scene, floor_y, now, behind=False):
         if self.reduced_motion or self.active_animation_name != "scroll" or not self.active_animation:
             return
         frames = self._scroll_frames(self.animation_note)
         progress = max(0.0, min(1.0, (now - self.animation_started) / max(0.01, self.animation_duration)))
-        caster = (scene.x + scene.width * 0.30 + 52, floor_y - 130)
-        target = (scene.x + scene.width * 0.73, floor_y - 105)
+        _, caster, target, contact = self._combat_anchors(scene, floor_y, now)
         old_clip = self.screen.get_clip()
         self.screen.set_clip(scene)
         try:
@@ -1245,18 +1337,27 @@ class AnimatedDesktopGame:
                 opacity = max(0, min(1, fade_in, fade_out))
                 if not opacity:
                     continue
+                if behind and stage < 3:
+                    continue
                 t = max(0, min(1, (progress - start) / (end - start)))
+                base_height = (92, 130, 110, 165, 205, 190)[stage]
+                height = min(base_height, scene.height * 0.48) * (0.88 + 0.12 * t)
                 if stage < 2:
                     center = (caster[0], caster[1] - 10 * t)
                 elif stage == 2:
-                    center = (caster[0] + (target[0] - caster[0]) * t,
-                              caster[1] + (target[1] - caster[1]) * t)
+                    aspect = frames[stage].get_width() / frames[stage].get_height()
+                    height = min(height, max(1, contact[0] - caster[0]) * 0.65 / aspect)
+                    half_width = height * aspect / 2
+                    start_x, end_x = caster[0] + half_width, contact[0] - half_width
+                    center = (start_x + (end_x - start_x) * t,
+                              caster[1] + (contact[1] - caster[1]) * t)
                     if self.animation_note == "Scroll of Meteor":
                         center = (center[0], scene.y + (target[1] - scene.y) * t)
                 else:
-                    center = target
-                base_height = (92, 130, 110, 165, 205, 190)[stage]
-                height = min(base_height, scene.height * 0.48) * (0.88 + 0.12 * t)
+                    center = target if behind else contact
+                    if not behind:
+                        height *= 0.4
+                        opacity *= 0.28
                 self._draw_effect_frame(frames[stage], center, height, opacity)
         finally:
             self.screen.set_clip(old_clip)
@@ -1356,6 +1457,7 @@ class AnimatedDesktopGame:
             self.player_animation.update(now)
         self.enemy_animation.update(now)
         self._draw_spell_effect(scene, floor_y, now, behind=True)
+        self._draw_scroll_effect(scene, floor_y, now, behind=True)
         self._draw_apprentice(scene.x + int(scene.width * 0.30), floor_y, now)
         if not self.intro_finished:
             self._draw_lazerus_intro(scene.x + int(scene.width * 0.72), floor_y, now)
@@ -1410,6 +1512,7 @@ class AnimatedDesktopGame:
                 2,
                 border_radius=18,
             )
+        self._draw_enemy_card()
         update_rect = self._updates_rect()
         visible_messages = self._visible_update_lines()
         y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()

@@ -155,6 +155,8 @@ The apprentice initially uses the boy design until you choose a design.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.
+During encounters, a bestiary card in the side panel identifies the opponent
+and shares a brief description, leaving the battlefield free of name labels.
 Spell and scroll effects play over the current scene and characters without
 changing the camera. Space skips the effect and reduced motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
