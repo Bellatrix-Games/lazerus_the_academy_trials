@@ -640,10 +640,12 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertNotIn(f"Lazerus: {expected}", desktop.messages)
                         with patch.object(desktop, "_draw_apprentice") as draw_apprentice, \
                              patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus, \
+                             patch.object(desktop, "_draw_bar") as draw_bar, \
                              patch.object(desktop.lazerus_sprites, "frame") as banner_portrait:
                             desktop._draw()
                             draw_apprentice.assert_called_once()
                             draw_lazerus.assert_called_once()
+                            draw_bar.assert_not_called()
                             banner_portrait.assert_not_called()
                         if index % 2:
                             desktop._handle_event(pygame.event.Event(
@@ -669,6 +671,7 @@ class DesktopGameTests(unittest.TestCase):
                                      desktop.dialogue.prompt.strip())
                     desktop._handle_event(pygame.event.Event(pygame.VIDEORESIZE, w=1100, h=720))
                     self.assertTrue(desktop._scene_rect().contains(desktop._intro_bubble_rect()))
+                    intro_scene_height = desktop._scene_rect().height
                     desktop._draw()
                     pages = desktop._dialogue_pages()
                     for _ in pages[:-1]:
@@ -701,6 +704,9 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._submit("Rory")
                     wait_for_prompt("Choose your apprentice")
                     self.assertEqual(desktop.scene_name, "fitting_room")
+                    with patch.object(desktop, "_draw_bar") as draw_bar:
+                        desktop._draw()
+                        draw_bar.assert_not_called()
                     self.assertEqual(desktop.options, [("1", "Boy"), ("2", "Girl")])
                     self.assertEqual(desktop._option_label(desktop.options[0]), "1. Boy")
                     desktop._submit("invalid")
@@ -765,9 +771,11 @@ class DesktopGameTests(unittest.TestCase):
                     ))
                     self.assertEqual(desktop.apprentice_style, "B")
                     self.assertTrue(desktop.intro_finished)
-                    with patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus:
+                    with patch.object(desktop, "_draw_lazerus_intro") as draw_lazerus, \
+                         patch.object(desktop, "_draw_bar") as draw_bar:
                         desktop._draw()
                         draw_lazerus.assert_not_called()
+                        draw_bar.assert_not_called()
                     desktop.active_animation = threading.Event()
                     desktop.active_animation_name = "cast"
                     desktop.animation_started = time.monotonic()
@@ -825,9 +833,16 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")
                     self.assertEqual(desktop.scene_name, "hall")
+                    self.assertLess(desktop._scene_rect().height, intro_scene_height)
+                    with patch.object(desktop, "_draw_bar") as draw_bar:
+                        desktop._draw()
+                        self.assertEqual([call.args[0] for call in draw_bar.call_args_list], ["HP", "Mana"])
                     self.assertFalse(any(parse_option(line) for line in desktop.messages))
                     desktop._submit("2")
                     wait_for_prompt("What would you like to buy")
+                    with patch.object(desktop, "_draw_bar") as draw_bar:
+                        desktop._draw()
+                        self.assertEqual([call.args[0] for call in draw_bar.call_args_list], ["HP", "Mana"])
                     with patch.object(pygame.mouse, "get_pos", return_value=desktop._option_rect(0).center):
                         self.assertIn("40% of maximum HP", " ".join(desktop._panel_lines()))
                     with patch.object(pygame.mouse, "get_pos", return_value=desktop._option_rect(1).center):
