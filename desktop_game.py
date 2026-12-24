@@ -925,6 +925,14 @@ class AnimatedDesktopGame:
         right = self.screen.get_width() - 480
         return pygame.Rect(right + 18, self.screen.get_height() - 74 + self._prompt_offset(), 424, 36)
 
+    def _prompt_rect(self, right):
+        input_rect = self._input_rect()
+        if not self._visible_options():
+            top = input_rect.y - 42 - 16
+        else:
+            top = right.bottom - 100 + self._prompt_offset()
+        return pygame.Rect(right.x + 18, top, right.width - 36, 42)
+
     def _enemy_card_lines(self):
         name = wrap_text(self.enemy_name, self.font, 392)
         lore = ENEMY_LORE.get(
@@ -1658,12 +1666,7 @@ class AnimatedDesktopGame:
                     self.small_font,
                     COLORS["ink"],
                 )
-            prompt_rect = pygame.Rect(
-                right.x + 18,
-                right.bottom - 100 + self._prompt_offset(),
-                right.width - 36,
-                42,
-            )
+            prompt_rect = self._prompt_rect(right)
             self._draw_wrapped(self.prompt.prompt, prompt_rect, self.small_font, COLORS["ink"])
             input_rect = self._input_rect()
             pygame.draw.rect(self.screen, COLORS["white"], input_rect, border_radius=7)

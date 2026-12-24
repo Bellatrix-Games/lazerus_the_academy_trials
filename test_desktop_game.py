@@ -731,6 +731,11 @@ class DesktopGameTests(unittest.TestCase):
 
                     wait_for_prompt("apprentice's name")
                     self.assertFalse(desktop.intro_finished)
+                    right = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
+                                        desktop.screen.get_height() - 90)
+                    name_banner = desktop._prompt_rect(right)
+                    name_input = desktop._input_rect()
+                    self.assertEqual(name_input.top - name_banner.bottom, 16)
                     width = desktop._dialogue_rect().width - 156
                     long_word = "x" * 200
                     wrapped = wrap_text(long_word, desktop.font, width)
