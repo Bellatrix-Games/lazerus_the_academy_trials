@@ -359,7 +359,24 @@ class DesktopGameTests(unittest.TestCase):
         self.assertEqual(desktop.screen.get_at((150, 204))[:3], (255, 255, 255))
         self.assertNotEqual(desktop.screen.get_at((150, 205))[:3], (255, 255, 255))
 
-    def test_lazerus_intro_uses_slow_idle_and_reduced_motion_is_still(self):
+    def test_apprentice_idle_stays_still(self):
+        atlas = SpriteAtlas.__new__(SpriteAtlas)
+        sprite = pygame.Surface((40, 40), pygame.SRCALPHA)
+        atlas.rows = {"idle": (sprite,)}
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.player_animation = Animation()
+        desktop.player_defeated = False
+        desktop.apprentice_style = "A"
+        desktop.apprentice_styles = {"A": atlas}
+        desktop.reduced_motion = False
+
+        with patch.object(atlas, "frame", wraps=atlas.frame) as frame:
+            desktop._apprentice_pose(150, 200, 1)
+            frame.assert_called_once_with(
+                "idle", desktop.player_animation.started, 0.0, 1, False, idle_fps=0,
+            )
+
+    def test_lazerus_intro_idle_stays_still(self):
         atlas = SpriteAtlas.__new__(SpriteAtlas)
         atlas.rows = {"idle": tuple(pygame.Surface((10, 10)) for _ in range(4))}
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
@@ -368,11 +385,10 @@ class DesktopGameTests(unittest.TestCase):
         desktop.reduced_motion = False
         with patch.object(atlas, "frame", wraps=atlas.frame) as frame:
             desktop._draw_lazerus_intro(150, 280, 5)
-            frame.assert_called_once_with("idle", 0, 0, 5, False, idle_fps=0.5)
-        self.assertIs(atlas.frame("idle", 0, 0, 1.9, idle_fps=0.5), atlas.rows["idle"][0])
-        self.assertIs(atlas.frame("idle", 0, 0, 2.0, idle_fps=0.5), atlas.rows["idle"][1])
-        self.assertIs(atlas.frame("idle", 0, 0, 8.0, idle_fps=0.5), atlas.rows["idle"][0])
-        self.assertIs(atlas.frame("idle", 0, 0, 3.0, True, idle_fps=0.5), atlas.rows["idle"][0])
+            frame.assert_called_once_with("idle", 0, 0, 5, False, idle_fps=0)
+        self.assertIs(atlas.frame("idle", 0, 0, 1.9, idle_fps=0), atlas.rows["idle"][0])
+        self.assertIs(atlas.frame("idle", 0, 0, 8.0, idle_fps=0), atlas.rows["idle"][0])
+        self.assertIs(atlas.frame("idle", 0, 0, 3.0, True, idle_fps=0), atlas.rows["idle"][0])
 
     def test_game_bridge_delivers_prompt_response(self):
         bridge = GameBridge()
@@ -971,8 +987,8 @@ class DesktopGameTests(unittest.TestCase):
                                 wave.assert_not_called()
                             else:
                                 wave.assert_called_once()
-                        self.assertIsNot(desktop._credits_lazerus_frame(0),
-                                         desktop._credits_lazerus_frame(0.6))
+                        self.assertIs(desktop._credits_lazerus_frame(),
+                                      desktop.lazerus_goodbye_frames[0])
                         for frame in desktop.lazerus_goodbye_frames:
                             bounds = frame.get_bounding_rect(min_alpha=50)
                             self.assertGreater(bounds.top, 0)
@@ -982,8 +998,8 @@ class DesktopGameTests(unittest.TestCase):
                         self.assertGreater(bounds.top, 0)
                         self.assertLess(bounds.bottom, peace.get_height())
                         desktop.reduced_motion = True
-                        self.assertIs(desktop._credits_lazerus_frame(0),
-                                      desktop._credits_lazerus_frame(0.6))
+                        self.assertIs(desktop._credits_lazerus_frame(),
+                                      desktop.lazerus_goodbye_frames[0])
                         desktop.reduced_motion = False
                         desktop._advance_dialogue()
                     self.assertTrue(request.ready.is_set())

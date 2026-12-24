@@ -145,16 +145,17 @@ choice, choose **Perfect!** to confirm it, or **Try another look** to go back.
 Your confirmed appearance stays selected for the session; it is not stored in
 saves.
 Press Space to skip an animation, or F2 to toggle reduced motion.
-Scene changes no longer play the apprentice's walk animation by default; spell
-and combat animations remain enabled. F2 still disables animations and effects.
+The apprentice and Lazerus stay still while idle across scenes; spell and combat
+actions remain animated. F2 also disables those animations and effects.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
 Hover over an item or shortened choice, or use Tab to focus it, to see details.
 Press Enter to select a focused choice.
-Click or press Enter to advance dialogue. In the opening introduction, animated
-Lazerus greets the apprentice with a speech bubble; later dialogue uses banners.
+Click or press Enter to advance dialogue. In the opening introduction, Lazerus
+greets the apprentice with a speech bubble; later dialogue uses banners.
 His dialogue uses a decorative serif font, with system font fallbacks.
-His intro animation is deliberately slow; F2 keeps it still.
+Both characters stay still while idle to avoid repetitive back-and-forth movement.
+The side panel is titled **Academy Panel**.
 The apprentice initially uses the boy design until you choose a design.
 The health and mana bars appear when you first reach the main hall and remain
 visible during play.

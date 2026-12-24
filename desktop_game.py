@@ -1068,7 +1068,7 @@ class AnimatedDesktopGame:
         rect = self._dialogue_rect()
         pygame.draw.rect(self.screen, COLORS["panel"], rect, border_radius=12)
         pygame.draw.rect(self.screen, COLORS["gold"], rect, 2, border_radius=12)
-        portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion)
+        portrait = self.lazerus_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0)
         self.screen.blit(portrait, (rect.x + 10, rect.y + 13))
         self._draw_text(self.dialogue.speaker, (rect.x + 140, rect.y + 10),
                         self.lazerus_name_font, COLORS["gold"])
@@ -1135,6 +1135,7 @@ class AnimatedDesktopGame:
             animation.duration,
             now,
             self.reduced_motion,
+            idle_fps=0,
         )
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
         rect.bottom += sprite.get_height() - sprite.get_bounding_rect(min_alpha=32).bottom
@@ -1146,7 +1147,7 @@ class AnimatedDesktopGame:
         self.screen.blit(sprite, rect)
 
     def _draw_lazerus_intro(self, center_x, floor_y, now):
-        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0.5)
+        sprite = self.lazerus_scene_sprites.frame("idle", 0, 0, now, self.reduced_motion, idle_fps=0)
         rect = sprite.get_rect(midbottom=(center_x, floor_y + 5))
         pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 55, floor_y - 9, 110, 18))
         self.screen.blit(sprite, rect)
@@ -1437,9 +1438,8 @@ class AnimatedDesktopGame:
             label += "..."
         self._draw_text(label, (rect.x + 9, rect.y + 4), self.small_font, COLORS["white"])
 
-    def _credits_lazerus_frame(self, now):
-        index = 0 if self.reduced_motion else int(now * 2) % len(self.lazerus_goodbye_frames)
-        return self.lazerus_goodbye_frames[index]
+    def _credits_lazerus_frame(self):
+        return self.lazerus_goodbye_frames[0]
 
     def _credits_fade_alpha(self, now):
         if self.reduced_motion:
@@ -1467,7 +1467,7 @@ class AnimatedDesktopGame:
                                    panel.y + 68 + index * self.title_font.get_linesize()),
                             self.title_font, COLORS["white"])
         sprite = (self.lazerus_peace_sprite if self.dialogue_page == len(pages) - 1
-                  else self._credits_lazerus_frame(now))
+                  else self._credits_lazerus_frame())
         self.screen.blit(sprite, sprite.get_rect(midbottom=(width // 2, height - 90)))
         hint = ("Click or press Enter to finish" if self.dialogue_page == len(pages) - 1
                 else "Click or press Enter to skip")
@@ -1566,7 +1566,7 @@ class AnimatedDesktopGame:
             COLORS["parchment"],
         )
 
-        self._draw_text("Choices & Updates", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
+        self._draw_text("Academy Panel", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
         if self.prompt and not self.reduced_motion:
             progress = min(1.0, (now - self.prompt_animation_started) / 0.35)
             glow = int(120 + 100 * (1 - progress))
