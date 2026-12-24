@@ -125,6 +125,7 @@ class DesktopGameTests(unittest.TestCase):
         desktop.animation_started = 0
         desktop.animation_duration = 1
         desktop.animation_note = "Scroll of Meteor"
+        desktop.scroll_launch = None
         frames = [pygame.Surface((20, 40)) for _ in range(6)]
         desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 280), (438, 275), (400, 275))
         scene = pygame.Rect(0, 0, 600, 400)
@@ -154,6 +155,7 @@ class DesktopGameTests(unittest.TestCase):
         desktop.active_animation_name = "scroll"
         desktop.animation_started = 0
         desktop.animation_duration = 1
+        desktop.scroll_launch = None
         desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 280), (438, 275), (400, 275))
         scene = pygame.Rect(0, 0, 600, 400)
         frames = [pygame.Surface((20, 40)) for _ in range(6)]
@@ -173,6 +175,34 @@ class DesktopGameTests(unittest.TestCase):
                 draw.reset_mock()
                 desktop._draw_scroll_effect(scene, 380, 0.55)
                 self.assertGreater(draw.call_args.args[1][0], origin[0])
+
+    def test_scroll_projectile_trajectory_does_not_follow_later_pose_changes(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.active_animation_name = "scroll"
+        desktop.animation_note = "Scroll of Flames"
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        desktop.scroll_launch = None
+        frames = [pygame.Surface((20, 40)) for _ in range(6)]
+        scene = pygame.Rect(0, 0, 600, 400)
+        desktop._combat_anchors = lambda scene, floor, now: (
+            (180, 275), (220, 280) if now < 0.5 else (320, 280),
+            (438, 275), (400, 275) if now < 0.5 else (480, 275),
+        )
+        with patch.object(desktop, "_scroll_frames", return_value=frames), \
+             patch.object(desktop, "_draw_effect_frame") as draw:
+            desktop._draw_scroll_effect(scene, 380, 0.48)
+            first = draw.call_args.args[1]
+            desktop._draw_scroll_effect(scene, 380, 0.50)
+            next_frame = draw.call_args.args[1]
+            self.assertLess(next_frame[0] - first[0], 20)
+            desktop.animation_started = 1
+            desktop._draw_scroll_effect(scene, 380, 1.48)
+            new_cast = draw.call_args.args[1]
+            self.assertGreater(new_cast[0] - first[0], 80)
 
     def test_portrait_enemy_motion_keeps_feet_grounded_and_respects_reduced_motion(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
@@ -534,6 +564,12 @@ class DesktopGameTests(unittest.TestCase):
             ), patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}):
                 desktop = AnimatedDesktopGame()
                 try:
+                    self.assertEqual(set(desktop.scroll_sheets), set(game.SCROLL_DATA))
+                    with patch.object(pygame.image, "load") as load:
+                        for scroll in game.SCROLL_DATA:
+                            desktop._scroll_frames(scroll)
+                        load.assert_not_called()
+
                     def wait_for_prompt(text):
                         deadline = time.monotonic() + 5
                         while time.monotonic() < deadline:

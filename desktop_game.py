@@ -372,6 +372,9 @@ class AnimatedDesktopGame:
         self.background_cache_surface = None
         self.scroll_effect_directory = asset_directory / "scroll_effects"
         self.scroll_sheets = {}
+        for scroll in game.SCROLL_DATA:
+            self._scroll_frames(scroll)
+        self.scroll_launch = None
         self.magic_effect_sheet = pygame.image.load(
             str(asset_directory / "animations" / "spell_effects.png")
         ).convert_alpha()
@@ -627,6 +630,7 @@ class AnimatedDesktopGame:
                 self.active_animation = finished
                 self.active_animation_name = name
                 self.animation_started = time.monotonic()
+                self.scroll_launch = None
                 self.animation_duration = {
                     "cast": 1.8,
                     "scroll": SCROLL_DURATION,
@@ -1371,18 +1375,22 @@ class AnimatedDesktopGame:
                     center = (caster[0] + width * 0.25, caster[1] - height * 0.35 - 4 * t)
                     opacity *= 0.94
                 elif stage == 2:
+                    launch_key = (self.animation_started, self.animation_note, tuple(scene), floor_y)
+                    if self.scroll_launch is None or self.scroll_launch[0] != launch_key:
+                        self.scroll_launch = (launch_key, caster, contact)
+                    _, launch_caster, launch_contact = self.scroll_launch
                     if self.animation_note == "Scroll of Meteor":
                         height *= 0.8
                         opacity *= 0.82
                     aspect = frames[stage].get_width() / frames[stage].get_height()
-                    height = min(height, max(1, contact[0] - caster[0]) * 0.65 / aspect)
+                    height = min(height, max(1, launch_contact[0] - launch_caster[0]) * 0.65 / aspect)
                     height *= 0.65 + 0.35 * t
                     open_height = min(96, scene.height * 0.48)
                     open_width = frames[1].get_width() * open_height / frames[1].get_height()
-                    origin = (caster[0] + open_width * 0.25, caster[1] - open_height * 0.35 - 4)
-                    end_x = contact[0] - height * aspect / 2
+                    origin = (launch_caster[0] + open_width * 0.25, launch_caster[1] - open_height * 0.35 - 4)
+                    end_x = launch_contact[0] - height * aspect / 2
                     center = (origin[0] + (end_x - origin[0]) * t,
-                              origin[1] + (contact[1] - origin[1]) * t)
+                              origin[1] + (launch_contact[1] - origin[1]) * t)
                     if self.animation_note == "Scroll of Meteor":
                         center = (center[0], center[1] - min(scene.height * 0.22, 90) * math.sin(math.pi * t))
                 else:
