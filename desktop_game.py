@@ -390,6 +390,7 @@ class AnimatedDesktopGame:
         self.magic_effects[0] = projectile.subsurface(projectile.get_bounding_rect(min_alpha=20)).copy()
         self.bridge = GameBridge()
         self.messages = []
+        self.option_details = {}
         self.update_scroll = 0
         self.options = []
         self.option_page = 0
@@ -673,6 +674,10 @@ class AnimatedDesktopGame:
             return
         option = parse_option(line)
         if option:
+            if self.scene_name == "classroom" and " — " in option[1]:
+                number, label, detail = option[0], *option[1].split(" — ", 1)
+                self.option_details[number] = detail
+                option = (number, label)
             self.options.append(option)
             self.options = self.options[-20:]
             return
@@ -733,7 +738,7 @@ class AnimatedDesktopGame:
         if self.enemy_clear_at:
             self._change_scene("hall", animate_player=False)
 
-    def _change_scene(self, scene_name, animate_player=True):
+    def _change_scene(self, scene_name, animate_player=False):
         if scene_name == "hall":
             self.status_bars_visible = True
         if scene_name == self.scene_name:
@@ -751,6 +756,7 @@ class AnimatedDesktopGame:
         request = self.prompt
         self.prompt = None
         self.options.clear()
+        self.option_details.clear()
         self.option_page = 0
         self.focused_option = None
         self.messages.clear()
@@ -952,6 +958,8 @@ class AnimatedDesktopGame:
         return self.small_font.size(self._option_label(option))[0] <= 426
 
     def _option_detail_text(self, option):
+        if self.prompt and option[0] in self.option_details:
+            return self.option_details[option[0]]
         if self.prompt and self.prompt.prompt in (
                 "What would you like to buy", "Pick an item number", "Choose a scroll number"):
             for name in (*game.POTION_DESCRIPTIONS, *game.SCROLL_DATA):
@@ -978,7 +986,7 @@ class AnimatedDesktopGame:
     def _panel_lines(self):
         option = self._detail_option()
         if option:
-            return ["Choice details:", ""] + wrap_text(
+            return ["More details:", ""] + wrap_text(
                 self._option_detail_text(option), self.small_font, self._updates_rect().width
             )
         return self._update_lines()

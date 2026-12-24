@@ -310,6 +310,37 @@ class DesktopGameTests(unittest.TestCase):
         animation.update(animation.started + 2)
         self.assertEqual(animation.name, "idle")
 
+    def test_scene_changes_do_not_play_repetitive_walk_animation_by_default(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.scene_name = "exterior"
+        desktop.status_bars_visible = False
+        desktop.reduced_motion = False
+        desktop.player_animation = Animation()
+
+        desktop._change_scene("hall")
+
+        self.assertEqual(desktop.scene_name, "hall")
+        self.assertEqual(desktop.player_animation.name, "idle")
+
+    def test_classroom_spell_details_are_shown_on_demand(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.scene_name = "classroom"
+        desktop.options = []
+        desktop.messages = []
+        desktop.option_details = {}
+        desktop.prompt = InputRequest("Choose a lesson")
+
+        desktop._add_message(
+            "1. Learn Fireball (8 gems) — Deal 8-12 damage; burns the enemy"
+        )
+
+        self.assertEqual(desktop.options, [("1", "Learn Fireball (8 gems)")])
+        self.assertEqual(desktop.messages, [])
+        self.assertEqual(
+            desktop._option_detail_text(desktop.options[0]),
+            "Deal 8-12 damage; burns the enemy",
+        )
+
     def test_apprentice_visible_feet_are_aligned_to_floor(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.screen = pygame.Surface((300, 300), pygame.SRCALPHA)
@@ -858,7 +889,7 @@ class DesktopGameTests(unittest.TestCase):
                     ))
                     self.assertEqual(desktop.focused_option, 9)
                     self.assertEqual(desktop.option_page, 1)
-                    self.assertEqual(desktop._panel_lines()[0], "Choice details:")
+                    self.assertEqual(desktop._panel_lines()[0], "More details:")
                     self.assertIn(long_choice.strip(), " ".join(desktop._panel_lines()[2:]))
                     desktop.options.pop()
                     desktop.focused_option = None

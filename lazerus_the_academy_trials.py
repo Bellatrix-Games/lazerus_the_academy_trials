@@ -15,6 +15,7 @@ SAVE_FILE = "lazerus_save.json"
 AUTOSAVE_FILE = "lazerus_autosave.json"
 SPELLBOOK_DROP_CHANCE = 0.01
 MINOR_MANA_POTION_DROP_CHANCE = 0.25
+HALLWAY_ENCOUNTER_CHANCE = 0.65
 animation_speed = 1.0
 ACHIEVEMENTS = {
     "first_monster": "First Monster Defeated",
@@ -946,7 +947,7 @@ def battle(enemy, can_flee=True, player_attack_range=(1, 2), spellbook_drop=Fals
 
 
 def random_encounter():
-    if random.random() < 0.5:
+    if random.random() < HALLWAY_ENCOUNTER_CHANCE:
         template = random.choice(MONSTERS)
         ranked = mage.level >= 5 and random.random() < 0.25
         monster = scale_hallway_monster(template, mage.level, ranked=ranked)

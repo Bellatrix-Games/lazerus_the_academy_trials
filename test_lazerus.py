@@ -902,6 +902,19 @@ class ManaPotionTests(BaseGameTest):
 
 
 class HallwayScalingTests(BaseGameTest):
+    def test_hallway_encounter_chance_is_65_percent(self):
+        game.mage.level = 1
+        template = game.MONSTERS[0]
+        with patch.object(game.random, "random", return_value=0.64), \
+             patch.object(game.random, "choice", return_value=template), \
+             patch.object(game, "battle", return_value="victory") as battle:
+            self.assertEqual(game.random_encounter(), "victory")
+        battle.assert_called_once()
+
+        with patch.object(game.random, "random", return_value=0.65), \
+             patch.object(game, "lazerus_banter"):
+            self.assertEqual(game.random_encounter(), "safe")
+
     def test_encounter_uses_apprentice_level_without_changing_monster_template(self):
         arcanist = next(monster for monster in game.MONSTERS if monster["name"] == "Rogue Arcanist")
         original = arcanist.copy()

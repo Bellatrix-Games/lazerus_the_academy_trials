@@ -36,8 +36,9 @@ Python packages are required.
 - Choice of Standard or Compact display mode when starting the game
 
 The Academy's roaming monsters include weaker Animated Quills, Dust Sprites, and Runaway Homunculi alongside Grimoire Gremlins, Soul-Vat Skeletons, Hexfang Wolves, Cinderhide Orcs, and Rogue Arcanists.
-Hallway monsters match the apprentice's level, with HP, attack, and rewards
-increasing as the apprentice levels. Starting at level 5, each monster encounter
+Each hallway exploration has a 65% chance of an encounter. Hallway monsters
+match the apprentice's level, with HP, attack, and rewards increasing as the
+apprentice levels. Starting at level 5, each monster encounter
 has a 25% chance to be a stronger ranked variant with extra rewards: Veteran at
 level 5, Elite at level 10, and Champion at level 20. Ranked Rogue Arcanists can
 still drop Minor Mana Potions. Campaign and Endless bosses have their own
@@ -143,6 +144,8 @@ choice, choose **Perfect!** to confirm it, or **Try another look** to go back.
 Your confirmed appearance stays selected for the session; it is not stored in
 saves.
 Press Space to skip an animation, or F2 to toggle reduced motion.
+Scene changes no longer play the apprentice's walk animation by default; spell
+and combat animations remain enabled. F2 still disables animations and effects.
 For menus with more than five choices, use Previous/Next or Page Up/Page Down
 to see the remaining choices; typing a choice number also works.
 Hover over an item or shortened choice, or use Tab to focus it, to see details.
