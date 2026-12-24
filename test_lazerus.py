@@ -911,16 +911,16 @@ class HallwayScalingTests(BaseGameTest):
                 self.assertEqual(monster["atk"], template["atk"] + (level - 1) // 6)
                 self.assertEqual(monster["reward"], template["reward"] + level - 1)
 
-    def test_hallway_encounter_chance_is_65_percent(self):
+    def test_hallway_encounter_chance_is_75_percent(self):
         game.mage.level = 1
         template = game.MONSTERS[0]
-        with patch.object(game.random, "random", return_value=0.64), \
+        with patch.object(game.random, "random", return_value=0.7499), \
              patch.object(game.random, "choice", return_value=template), \
              patch.object(game, "battle", return_value="victory") as battle:
             self.assertEqual(game.random_encounter(), "victory")
         battle.assert_called_once()
 
-        with patch.object(game.random, "random", return_value=0.65), \
+        with patch.object(game.random, "random", return_value=0.75), \
              patch.object(game, "lazerus_banter"):
             self.assertEqual(game.random_encounter(), "safe")
 

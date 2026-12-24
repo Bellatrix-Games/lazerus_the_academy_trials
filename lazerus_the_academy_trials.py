@@ -15,7 +15,7 @@ SAVE_FILE = "lazerus_save.json"
 AUTOSAVE_FILE = "lazerus_autosave.json"
 SPELLBOOK_DROP_CHANCE = 0.01
 MINOR_MANA_POTION_DROP_CHANCE = 0.25
-HALLWAY_ENCOUNTER_CHANCE = 0.65
+HALLWAY_ENCOUNTER_CHANCE = 0.75
 animation_speed = 1.0
 ACHIEVEMENTS = {
     "first_monster": "First Monster Defeated",

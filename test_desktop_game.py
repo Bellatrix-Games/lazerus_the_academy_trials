@@ -40,11 +40,13 @@ if HAS_PYGAME:
 
 @unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
 class DesktopGameTests(unittest.TestCase):
-    def test_corrected_boss_art_has_clear_edges(self):
-        directory = Path(__file__).parent / "assets" / "bosses"
-        for name in ("the_primordial_dragon", "the_thorned_queen", "the_eclipsed_twin"):
-            with self.subTest(boss=name):
-                image = pygame.image.load(str(directory / f"{name}.png"))
+    def test_corrected_enemy_art_has_clear_edges(self):
+        directory = Path(__file__).parent / "assets"
+        paths = ("bosses/the_primordial_dragon.png", "bosses/the_thorned_queen.png",
+                 "bosses/the_eclipsed_twin.png", "monsters/soul_vat_skeleton.png")
+        for path in paths:
+            with self.subTest(sprite=path):
+                image = pygame.image.load(str(directory / path))
                 bounds = image.get_bounding_rect(min_alpha=32)
                 self.assertGreater(bounds.width, 0)
                 self.assertGreater(bounds.left, 0)
@@ -902,6 +904,10 @@ class DesktopGameTests(unittest.TestCase):
                         expected = pygame.transform.smoothscale(pygame.transform.flip(original, True, False),
                                                                 wolf.get_size())
                         self.assertEqual(pygame.image.tobytes(wolf, "RGB"), pygame.image.tobytes(expected, "RGB"))
+                        skeleton = desktop.monster_sprites["Soul-Vat Skeleton"]
+                        original = pygame.image.load(str(Path(__file__).parent / "assets/monsters/soul_vat_skeleton.png"))
+                        expected = pygame.transform.smoothscale(original, skeleton.get_size())
+                        self.assertEqual(pygame.image.tobytes(skeleton, "RGB"), pygame.image.tobytes(expected, "RGB"))
                         draw_apprentice.assert_called_once()
                     desktop._submit("no")
                     wait_for_prompt("Choose an option")

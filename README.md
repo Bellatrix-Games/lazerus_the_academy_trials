@@ -36,7 +36,7 @@ Python packages are required.
 - Choice of Standard or Compact display mode when starting the game
 
 The Academy's roaming monsters include weaker Animated Quills, Dust Sprites, and Runaway Homunculi alongside Grimoire Gremlins, Soul-Vat Skeletons, Hexfang Wolves, Cinderhide Orcs, and Rogue Arcanists.
-Each hallway exploration has a 65% chance of an encounter. Hallway monsters
+Each hallway exploration has a 75% chance of an encounter. Hallway monsters
 match the apprentice's level, with HP, attack, and rewards increasing as the
 apprentice levels. Roamers gain a small additional HP bonus at levels 5 and 9.
 Starting at level 5, each monster encounter
