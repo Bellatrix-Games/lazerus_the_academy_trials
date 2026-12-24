@@ -1163,6 +1163,23 @@ class AnimatedDesktopGame:
         y = int(floor_y + bounce + defeat_sink)
         sprite = self.boss_sprites.get(asset_name) or self.monster_sprites.get(asset_name)
         if sprite:
+            if not self.reduced_motion:
+                motion = math.sin(progress * math.pi)
+                if animation.name == "idle":
+                    breath = math.sin(now * 2.2)
+                    scale_x, scale_y, angle = 1 - breath * 0.012, 1 + breath * 0.012, 0
+                elif animation.name == "attack":
+                    scale_x, scale_y, angle = 1 + 0.035 * motion, 1 - 0.025 * motion, 4 * motion
+                elif animation.name == "hit":
+                    scale_x, scale_y, angle = 1 - 0.035 * motion, 1 + 0.025 * motion, -4 * motion
+                else:
+                    scale_x, scale_y, angle = 1, 1, 0
+                size = (max(1, round(sprite.get_width() * scale_x)),
+                        max(1, round(sprite.get_height() * scale_y)))
+                if size != sprite.get_size():
+                    sprite = pygame.transform.smoothscale(sprite, size)
+                if angle:
+                    sprite = pygame.transform.rotate(sprite, angle)
             rect = sprite.get_rect(midbottom=(x, y + 5))
             return sprite, rect, x, y, False
         return None, pygame.Rect(x - 54, y - 100, 108, 100), x, y, False
@@ -1174,6 +1191,11 @@ class AnimatedDesktopGame:
         if sprite:
             if gremlin:
                 pygame.draw.ellipse(self.screen, (27, 17, 38), (center_x - 54, floor_y - 9, 108, 18))
+            else:
+                width = max(24, min(140, round(rect.width * 0.7)))
+                shadow = pygame.Surface((width, 18), pygame.SRCALPHA)
+                pygame.draw.ellipse(shadow, (27, 17, 38, 75), shadow.get_rect())
+                self.screen.blit(shadow, shadow.get_rect(center=(x, floor_y)))
             self.screen.blit(sprite, rect)
             return
         pygame.draw.ellipse(self.screen, (27, 17, 38), (x - 54, y - 9, 108, 18))
@@ -1316,6 +1338,8 @@ class AnimatedDesktopGame:
                 frame = cell.subsurface(cell.get_bounding_rect(min_alpha=16)).copy()
                 if index == 2 and scroll in SCROLL_FLIPPED:
                     frame = pygame.transform.flip(frame, True, False)
+                if index < 2:
+                    frame.fill((235, 226, 228), special_flags=pygame.BLEND_RGB_MULT)
                 frames.append(frame)
             self.scroll_sheets[scroll] = frames
         return self.scroll_sheets[scroll]
@@ -1337,22 +1361,30 @@ class AnimatedDesktopGame:
                 opacity = max(0, min(1, fade_in, fade_out))
                 if not opacity:
                     continue
-                if behind and stage < 3:
+                if (behind and stage == 2) or (not behind and stage < 2):
                     continue
                 t = max(0, min(1, (progress - start) / (end - start)))
-                base_height = (92, 130, 110, 165, 205, 190)[stage]
+                base_height = (68, 96, 110, 165, 205, 190)[stage]
                 height = min(base_height, scene.height * 0.48) * (0.88 + 0.12 * t)
                 if stage < 2:
-                    center = (caster[0], caster[1] - 10 * t)
+                    width = frames[stage].get_width() * height / frames[stage].get_height()
+                    center = (caster[0] + width * 0.25, caster[1] - height * 0.35 - 4 * t)
+                    opacity *= 0.94
                 elif stage == 2:
+                    if self.animation_note == "Scroll of Meteor":
+                        height *= 0.8
+                        opacity *= 0.82
                     aspect = frames[stage].get_width() / frames[stage].get_height()
                     height = min(height, max(1, contact[0] - caster[0]) * 0.65 / aspect)
-                    half_width = height * aspect / 2
-                    start_x, end_x = caster[0] + half_width, contact[0] - half_width
-                    center = (start_x + (end_x - start_x) * t,
-                              caster[1] + (contact[1] - caster[1]) * t)
+                    height *= 0.65 + 0.35 * t
+                    open_height = min(96, scene.height * 0.48)
+                    open_width = frames[1].get_width() * open_height / frames[1].get_height()
+                    origin = (caster[0] + open_width * 0.25, caster[1] - open_height * 0.35 - 4)
+                    end_x = contact[0] - height * aspect / 2
+                    center = (origin[0] + (end_x - origin[0]) * t,
+                              origin[1] + (contact[1] - origin[1]) * t)
                     if self.animation_note == "Scroll of Meteor":
-                        center = (center[0], scene.y + (target[1] - scene.y) * t)
+                        center = (center[0], center[1] - min(scene.height * 0.22, 90) * math.sin(math.pi * t))
                 else:
                     center = target if behind else contact
                     if not behind:

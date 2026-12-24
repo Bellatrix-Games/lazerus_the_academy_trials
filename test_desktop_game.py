@@ -67,7 +67,7 @@ class DesktopGameTests(unittest.TestCase):
         desktop.animation_note = "Scroll of Frost"
         with patch.object(desktop, "_scroll_frames", return_value=frames), \
              patch.object(desktop, "_draw_effect_frame") as draw:
-            desktop._draw_scroll_effect(scene, 380, 0.22)
+            desktop._draw_scroll_effect(scene, 380, 0.22, behind=True)
             self.assertEqual([call.args[0] for call in draw.call_args_list], frames[:2])
             self.assertTrue(all(call.args[3] > 0 for call in draw.call_args_list))
             draw.reset_mock()
@@ -115,6 +115,86 @@ class DesktopGameTests(unittest.TestCase):
             desktop._draw_spell_effect(scene, 380, 0.75, behind=True)
             self.assertIs(draw.call_args.args[0], frames[3])
             self.assertEqual(draw.call_args.args[1][0], scene.width * 0.73)
+
+    def test_scroll_opens_beside_hand_and_meteor_projectile_is_softened(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.active_animation_name = "scroll"
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        desktop.animation_note = "Scroll of Meteor"
+        frames = [pygame.Surface((20, 40)) for _ in range(6)]
+        desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 280), (438, 275), (400, 275))
+        scene = pygame.Rect(0, 0, 600, 400)
+        with patch.object(desktop, "_scroll_frames", return_value=frames), \
+             patch.object(desktop, "_draw_effect_frame") as draw:
+            for progress in (0.1, 0.3):
+                desktop._draw_scroll_effect(scene, 380, progress, behind=True)
+                _, center, height, opacity = draw.call_args.args
+                self.assertLess(center[0] - height / 4, 220)
+                self.assertGreater(center[0], 220)
+                self.assertLess(center[1], 280)
+                self.assertLess(opacity, 1)
+                draw.reset_mock()
+            desktop._draw_scroll_effect(scene, 380, 0.55)
+            meteor_height, meteor_opacity = draw.call_args.args[2:4]
+            draw.reset_mock()
+            desktop.animation_note = "Scroll of Frost"
+            desktop._draw_scroll_effect(scene, 380, 0.55)
+            self.assertLess(meteor_height, draw.call_args.args[2])
+            self.assertLess(meteor_opacity, draw.call_args.args[3])
+
+    def test_scroll_transforms_into_projectile_at_its_position(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((600, 400))
+        desktop.reduced_motion = False
+        desktop.active_animation = threading.Event()
+        desktop.active_animation_name = "scroll"
+        desktop.animation_started = 0
+        desktop.animation_duration = 1
+        desktop._combat_anchors = lambda scene, floor, now: ((180, 275), (220, 280), (438, 275), (400, 275))
+        scene = pygame.Rect(0, 0, 600, 400)
+        frames = [pygame.Surface((20, 40)) for _ in range(6)]
+        for scroll in ("Scroll of Flames", "Scroll of Meteor"):
+            desktop.animation_note = scroll
+            with self.subTest(scroll=scroll), \
+                 patch.object(desktop, "_scroll_frames", return_value=frames), \
+                 patch.object(desktop, "_draw_effect_frame") as draw:
+                desktop._draw_scroll_effect(scene, 380, 0.46, behind=True)
+                self.assertIs(draw.call_args.args[0], frames[1])
+                origin = draw.call_args.args[1]
+                draw.reset_mock()
+                desktop._draw_scroll_effect(scene, 380, 0.46)
+                self.assertIs(draw.call_args.args[0], frames[2])
+                self.assertAlmostEqual(draw.call_args.args[1][0], origin[0])
+                self.assertAlmostEqual(draw.call_args.args[1][1], origin[1])
+                draw.reset_mock()
+                desktop._draw_scroll_effect(scene, 380, 0.55)
+                self.assertGreater(draw.call_args.args[1][0], origin[0])
+
+    def test_portrait_enemy_motion_keeps_feet_grounded_and_respects_reduced_motion(self):
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.enemy_name = "Cinderhide Orc"
+        desktop.enemy_animation = Animation()
+        desktop.monster_sprites = {"Cinderhide Orc": pygame.Surface((100, 160), pygame.SRCALPHA)}
+        desktop.boss_sprites = {}
+        desktop.reduced_motion = False
+        idle, idle_rect, _, _, _ = desktop._enemy_pose(300, 380, 0)
+        breathing, breath_rect, _, _, _ = desktop._enemy_pose(300, 380, 0.7)
+        self.assertNotEqual(idle.get_size(), breathing.get_size())
+        self.assertLessEqual(abs(idle_rect.bottom - breath_rect.bottom), 5)
+        desktop.enemy_animation.name = "attack"
+        desktop.enemy_animation.started = 0
+        desktop.enemy_animation.duration = 1
+        attacking, attack_rect, _, _, _ = desktop._enemy_pose(300, 380, 0.5)
+        self.assertNotEqual(attacking.get_size(), idle.get_size())
+        self.assertLess(attack_rect.centerx, idle_rect.centerx)
+        desktop.reduced_motion = True
+        still, still_rect, _, _, _ = desktop._enemy_pose(300, 380, 0.5)
+        self.assertIs(still, desktop.monster_sprites["Cinderhide Orc"])
+        self.assertEqual(still_rect.midbottom, (300, 385))
 
     def test_combat_anchors_follow_visible_character_and_enemy_bounds(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
@@ -643,6 +723,8 @@ class DesktopGameTests(unittest.TestCase):
                         desktop.animation_note = scroll
                         for progress in (0.1, 0.3, 0.5, 0.68, 0.8, 0.95):
                             desktop.screen.fill((0, 0, 0))
+                            desktop._draw_scroll_effect(scene, scene.bottom - 28, desktop.animation_started + progress,
+                                                        behind=True)
                             desktop._draw_scroll_effect(scene, scene.bottom - 28, desktop.animation_started + progress)
                             self.assertNotEqual(pygame.image.tostring(desktop.screen, "RGB"),
                                                 bytes(desktop.screen.get_width() * desktop.screen.get_height() * 3))
