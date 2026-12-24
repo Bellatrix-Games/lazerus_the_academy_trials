@@ -40,6 +40,18 @@ if HAS_PYGAME:
 
 @unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
 class DesktopGameTests(unittest.TestCase):
+    def test_corrected_boss_art_has_clear_edges(self):
+        directory = Path(__file__).parent / "assets" / "bosses"
+        for name in ("the_primordial_dragon", "the_thorned_queen", "the_eclipsed_twin"):
+            with self.subTest(boss=name):
+                image = pygame.image.load(str(directory / f"{name}.png"))
+                bounds = image.get_bounding_rect(min_alpha=32)
+                self.assertGreater(bounds.width, 0)
+                self.assertGreater(bounds.left, 0)
+                self.assertGreater(bounds.top, 0)
+                self.assertLess(bounds.right, image.get_width())
+                self.assertLess(bounds.bottom, image.get_height())
+
     def test_status_labels_have_contrast_without_obscuring_bar_fill(self):
         pygame.font.init()
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
