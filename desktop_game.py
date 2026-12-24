@@ -1503,8 +1503,13 @@ class AnimatedDesktopGame:
         right = pygame.Rect(width - 480, 70, 460, height - 90)
         pygame.draw.rect(self.screen, COLORS["panel"], left, border_radius=18)
         pygame.draw.rect(self.screen, COLORS["panel_edge"], left, 2, border_radius=18)
-        pygame.draw.rect(self.screen, COLORS["parchment"], right, border_radius=16)
-        pygame.draw.rect(self.screen, COLORS["panel_edge"], right, 3, border_radius=16)
+        if self.status_bars_visible:
+            pygame.draw.rect(self.screen, COLORS["parchment"], right, border_radius=16)
+            pygame.draw.rect(self.screen, COLORS["panel_edge"], right, 3, border_radius=16)
+        elif self.prompt:
+            prompt_panel = pygame.Rect(right.x, 399, right.width, right.bottom - 399)
+            pygame.draw.rect(self.screen, COLORS["parchment"], prompt_panel, border_radius=16)
+            pygame.draw.rect(self.screen, COLORS["panel_edge"], prompt_panel, 3, border_radius=16)
 
         scene = self._scene_rect()
         self._draw_background(scene)
@@ -1566,8 +1571,9 @@ class AnimatedDesktopGame:
             COLORS["parchment"],
         )
 
-        self._draw_text("Tome of Knowledge", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
-        if self.prompt and not self.reduced_motion:
+        if self.status_bars_visible:
+            self._draw_text("Tome of Knowledge", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
+        if self.status_bars_visible and self.prompt and not self.reduced_motion:
             progress = min(1.0, (now - self.prompt_animation_started) / 0.35)
             glow = int(120 + 100 * (1 - progress))
             pygame.draw.rect(
@@ -1577,21 +1583,27 @@ class AnimatedDesktopGame:
                 2,
                 border_radius=18,
             )
-        self._draw_enemy_card()
-        update_rect = self._updates_rect()
-        visible_messages = self._visible_update_lines()
-        y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()
-        for line in visible_messages:
-            self._draw_text(line, (update_rect.x, y), self.small_font, COLORS["ink"])
-            y += self.small_font.get_linesize()
-        hints = []
-        if len(self._panel_lines()) > update_rect.height // self.small_font.get_linesize():
-            hints.append("Scroll: wheel or Up/Down")
-        if self.prompt and any(self._option_detail_text(option) for option in self._all_options()):
-            hints.append("Hover or Tab for details")
-        if hints:
-            self._draw_text(" | ".join(hints), (right.x + 18, right.y + 40), self.small_font, COLORS["ink"])
-        pygame.draw.line(self.screen, COLORS["parchment_shadow"], (right.x + 16, 392), (right.right - 16, 392), 2)
+        if self.status_bars_visible:
+            self._draw_enemy_card()
+        if self.status_bars_visible or self.messages or self._detail_option():
+            if not self.status_bars_visible:
+                updates_panel = pygame.Rect(right.x, 100, right.width, 292)
+                pygame.draw.rect(self.screen, COLORS["parchment"], updates_panel, border_radius=16)
+            update_rect = self._updates_rect()
+            visible_messages = self._visible_update_lines()
+            y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()
+            for line in visible_messages:
+                self._draw_text(line, (update_rect.x, y), self.small_font, COLORS["ink"])
+                y += self.small_font.get_linesize()
+            hints = []
+            if len(self._panel_lines()) > update_rect.height // self.small_font.get_linesize():
+                hints.append("Scroll: wheel or Up/Down")
+            if self.prompt and any(self._option_detail_text(option) for option in self._all_options()):
+                hints.append("Hover or Tab for details")
+            if hints:
+                self._draw_text(" | ".join(hints), (right.x + 18, right.y + 40), self.small_font, COLORS["ink"])
+            if self.status_bars_visible:
+                pygame.draw.line(self.screen, COLORS["parchment_shadow"], (right.x + 16, 392), (right.right - 16, 392), 2)
         if self.prompt:
             for index, option in enumerate(self._visible_options()):
                 self._draw_option_button(index, option)
@@ -1622,6 +1634,9 @@ class AnimatedDesktopGame:
             color = COLORS["ink"] if self.input_text else (130, 113, 127)
             self._draw_text(text[-45:], (input_rect.x + 10, input_rect.y + 8), self.small_font, color)
         elif self.error:
+            if not self.status_bars_visible:
+                error_panel = pygame.Rect(right.x, right.bottom - 82, right.width, 82)
+                pygame.draw.rect(self.screen, COLORS["parchment"], error_panel, border_radius=16)
             self._draw_wrapped(self.error, pygame.Rect(right.x + 18, right.bottom - 70, right.width - 36, 60), self.small_font, (140, 30, 40))
         pygame.display.flip()
 

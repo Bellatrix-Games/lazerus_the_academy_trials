@@ -155,7 +155,8 @@ Click or press Enter to advance dialogue. In the opening introduction, Lazerus
 greets the apprentice with a speech bubble; later dialogue uses banners.
 His dialogue uses a decorative serif font, with system font fallbacks.
 Both characters stay still while idle to avoid repetitive back-and-forth movement.
-The side panel is titled **Tome of Knowledge**.
+The **Tome of Knowledge** appears when you reach the main hall. Introduction
+choices and updates remain available before then.
 The apprentice initially uses the boy design until you choose a design.
 The health and mana bars appear when you first reach the main hall and remain
 visible during play.
