@@ -711,6 +711,10 @@ class DesktopGameTests(unittest.TestCase):
                             draw_bar.assert_not_called()
                             banner_portrait.assert_not_called()
                             self.assertNotIn("Tome of Knowledge", [call.args[0] for call in draw_text.call_args_list])
+                            rendered_text = [call.args[0] for call in draw_text.call_args_list]
+                            self.assertIn("WELCOME, APPRENTICE", rendered_text)
+                            self.assertIn("A magical trial awaits you...", rendered_text)
+                            self.assertNotIn("✨ Welcome to Lazerus: The Academy Trials!", rendered_text)
                             tome_rect = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
                                                     desktop.screen.get_height() - 90)
                             self.assertFalse(any(call.args[1] == COLORS["parchment"] and call.args[2] == tome_rect

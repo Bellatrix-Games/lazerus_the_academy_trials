@@ -1101,6 +1101,40 @@ class AnimatedDesktopGame:
             if y > rect.bottom:
                 break
 
+    def _draw_intro_card(self, right):
+        panel = pygame.Rect(right.x, 100, right.width, min(292, right.bottom - 100))
+        pygame.draw.rect(self.screen, COLORS["parchment"], panel, border_radius=16)
+        padding = 24
+        title_y = panel.y + 24
+        self._draw_text("WELCOME, APPRENTICE", (panel.x + padding, title_y),
+                        self.title_font, COLORS["ink"])
+
+        divider_y = title_y + self.title_font.get_linesize() + 10
+        pygame.draw.line(self.screen, COLORS["parchment_shadow"],
+                         (panel.x + padding, divider_y), (panel.right - padding, divider_y), 2)
+
+        subtitle_y = divider_y + 18
+        self._draw_text("A magical trial awaits you...", (panel.x + padding, subtitle_y),
+                        self.font, COLORS["ink"])
+        hint_y = panel.bottom - self.small_font.get_linesize() - 20
+        body_rect = pygame.Rect(
+            panel.x + padding,
+            subtitle_y + self.font.get_linesize() + 14,
+            panel.width - padding * 2,
+            max(0, hint_y - subtitle_y - self.font.get_linesize() - 36),
+        )
+        self._draw_wrapped(
+            "Follow Lazerus's story, then choose your name and appearance to begin your Academy trial.",
+            body_rect,
+            self.small_font,
+            COLORS["ink"],
+        )
+        pygame.draw.line(self.screen, COLORS["parchment_shadow"],
+                         (panel.x + padding, hint_y - 12), (panel.right - padding, hint_y - 12), 2)
+        hint = "Click or press Enter to continue"
+        hint_x = panel.centerx - self.small_font.size(hint)[0] // 2
+        self._draw_text(hint, (hint_x, hint_y), self.small_font, COLORS["ink"])
+
     def _draw_background(self, scene):
         key = (self.scene_name, scene.size)
         if key != self.background_cache_key:
@@ -1501,6 +1535,7 @@ class AnimatedDesktopGame:
         self._draw_text("LAZERUS  |  THE ACADEMY TRIALS", (36, 22), self.title_font, COLORS["parchment"])
         left = pygame.Rect(20, 70, width - 520, height - 90)
         right = pygame.Rect(width - 480, 70, 460, height - 90)
+        intro_card = not self.status_bars_visible and not self.intro_finished and self.prompt is None
         pygame.draw.rect(self.screen, COLORS["panel"], left, border_radius=18)
         pygame.draw.rect(self.screen, COLORS["panel_edge"], left, 2, border_radius=18)
         if self.status_bars_visible:
@@ -1585,7 +1620,9 @@ class AnimatedDesktopGame:
             )
         if self.status_bars_visible:
             self._draw_enemy_card()
-        if self.status_bars_visible or self.messages or self._detail_option():
+        if intro_card:
+            self._draw_intro_card(right)
+        if not intro_card and (self.status_bars_visible or self.messages or self._detail_option()):
             if not self.status_bars_visible:
                 updates_panel = pygame.Rect(right.x, 100, right.width, 292)
                 pygame.draw.rect(self.screen, COLORS["parchment"], updates_panel, border_radius=16)
