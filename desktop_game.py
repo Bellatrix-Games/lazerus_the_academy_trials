@@ -401,6 +401,7 @@ class AnimatedDesktopGame:
         self.credits_page_started = 0.0
         self.credits_fade_surface = None
         self.intro_finished = False
+        self.welcome_visible = True
         self.prompt_animation_started = 0.0
         self.input_text = ""
         self.input_focused = False
@@ -479,6 +480,7 @@ class AnimatedDesktopGame:
             prefix = "🧙 Lazerus: "
             if prompt.startswith(prefix):
                 self.bridge.say("Lazerus", prompt[len(prefix):])
+                self.bridge.events.put(("welcome-finished",))
                 answer = self.bridge.ask("What is your apprentice's name?")
                 self.bridge.events.put(("fitting-room", True))
                 self.bridge.say(
@@ -623,6 +625,8 @@ class AnimatedDesktopGame:
                     self.credits_page_started = time.monotonic()
             elif event[0] == "intro-finished":
                 self.intro_finished = True
+            elif event[0] == "welcome-finished":
+                self.welcome_visible = False
             elif event[0] == "appearance":
                 self._set_appearance(*event[1:])
             elif event[0] == "fitting-room":
@@ -1111,8 +1115,6 @@ class AnimatedDesktopGame:
 
     def _draw_intro_card(self, right):
         panel = pygame.Rect(right.x, right.y, right.width, right.height)
-        pygame.draw.rect(self.screen, COLORS["parchment"], panel, border_radius=16)
-        pygame.draw.rect(self.screen, COLORS["panel_edge"], panel, 3, border_radius=16)
         padding = 24
         title_y = panel.y + 24
         self._draw_text("WELCOME, APPRENTICE", (panel.x + padding, title_y),
@@ -1544,16 +1546,11 @@ class AnimatedDesktopGame:
         self._draw_text("LAZERUS  |  THE ACADEMY TRIALS", (36, 22), self.title_font, COLORS["parchment"])
         left = pygame.Rect(20, 70, width - 520, height - 90)
         right = pygame.Rect(width - 480, 70, 460, height - 90)
-        intro_card = not self.status_bars_visible and not self.intro_finished and self.prompt is None
+        intro_card = not self.status_bars_visible and self.welcome_visible and self.prompt is None
         pygame.draw.rect(self.screen, COLORS["panel"], left, border_radius=18)
         pygame.draw.rect(self.screen, COLORS["panel_edge"], left, 2, border_radius=18)
-        if self.status_bars_visible:
-            pygame.draw.rect(self.screen, COLORS["parchment"], right, border_radius=16)
-            pygame.draw.rect(self.screen, COLORS["panel_edge"], right, 3, border_radius=16)
-        elif self.prompt:
-            prompt_panel = pygame.Rect(right.x, right.y, right.width, right.height)
-            pygame.draw.rect(self.screen, COLORS["parchment"], prompt_panel, border_radius=16)
-            pygame.draw.rect(self.screen, COLORS["panel_edge"], prompt_panel, 3, border_radius=16)
+        pygame.draw.rect(self.screen, COLORS["parchment"], right, border_radius=16)
+        pygame.draw.rect(self.screen, COLORS["panel_edge"], right, 3, border_radius=16)
 
         scene = self._scene_rect()
         self._draw_background(scene)
@@ -1632,10 +1629,6 @@ class AnimatedDesktopGame:
         if intro_card:
             self._draw_intro_card(right)
         if not intro_card and (self.status_bars_visible or self.messages or self._detail_option()):
-            if not self.status_bars_visible:
-                updates_panel = pygame.Rect(right.x, right.y, right.width, right.height)
-                pygame.draw.rect(self.screen, COLORS["parchment"], updates_panel, border_radius=16)
-                pygame.draw.rect(self.screen, COLORS["panel_edge"], updates_panel, 3, border_radius=16)
             update_rect = self._updates_rect()
             visible_messages = self._visible_update_lines()
             y = update_rect.bottom - len(visible_messages) * self.small_font.get_linesize()
@@ -1676,9 +1669,6 @@ class AnimatedDesktopGame:
             color = COLORS["ink"] if self.input_text else (130, 113, 127)
             self._draw_text(text[-45:], (input_rect.x + 10, input_rect.y + 8), self.small_font, color)
         elif self.error:
-            if not self.status_bars_visible:
-                error_panel = pygame.Rect(right.x, right.y, right.width, right.height)
-                pygame.draw.rect(self.screen, COLORS["parchment"], error_panel, border_radius=16)
             error_rect = pygame.Rect(right.x + 18, right.bottom - 70, right.width - 36, 60)
             self._draw_wrapped(self.error, error_rect, self.small_font, (140, 30, 40))
         pygame.display.flip()

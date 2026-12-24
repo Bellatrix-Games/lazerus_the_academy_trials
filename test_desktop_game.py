@@ -606,6 +606,7 @@ class DesktopGameTests(unittest.TestCase):
                 dialogue = desktop.bridge.events.get(timeout=2)
                 self.assertEqual(dialogue[0], "dialogue")
                 desktop.bridge.answer(dialogue[1], "")
+                self.assertEqual(desktop.bridge.events.get(timeout=2), ("welcome-finished",))
                 name = desktop.bridge.events.get(timeout=2)
                 self.assertEqual(name[0], "prompt")
                 desktop.bridge.answer(name[1], "Rory")
@@ -779,6 +780,25 @@ class DesktopGameTests(unittest.TestCase):
                     desktop._handle_event(pygame.event.Event(pygame.TEXTINPUT, text="r"))
                     self.assertEqual(desktop.input_text, "r")
                     desktop._submit("Rory")
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        desktop._consume_events()
+                        if desktop.dialogue:
+                            break
+                        time.sleep(0.01)
+                    self.assertIsNotNone(desktop.dialogue)
+                    self.assertIn("magic mirror", desktop.dialogue.prompt)
+                    self.assertEqual(desktop.scene_name, "fitting_room")
+                    with patch.object(desktop, "_draw_text", wraps=desktop._draw_text) as draw_text, \
+                         patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as draw_rect:
+                        desktop._draw()
+                        self.assertNotIn("WELCOME, APPRENTICE",
+                                         [call.args[0] for call in draw_text.call_args_list])
+                        column_rect = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
+                                                  desktop.screen.get_height() - 90)
+                        self.assertTrue(any(call.args[1] == COLORS["parchment"] and call.args[2] == column_rect
+                                            for call in draw_rect.call_args_list))
+                    desktop._advance_dialogue()
                     wait_for_prompt("Choose your apprentice")
                     self.assertEqual(desktop.scene_name, "fitting_room")
                     with patch.object(desktop, "_draw_bar") as draw_bar, \
