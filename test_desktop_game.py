@@ -715,10 +715,10 @@ class DesktopGameTests(unittest.TestCase):
                             self.assertIn("WELCOME, APPRENTICE", rendered_text)
                             self.assertIn("A magical trial awaits you...", rendered_text)
                             self.assertNotIn("✨ Welcome to Lazerus: The Academy Trials!", rendered_text)
-                            tome_rect = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
-                                                    desktop.screen.get_height() - 90)
-                            self.assertFalse(any(call.args[1] == COLORS["parchment"] and call.args[2] == tome_rect
-                                                 for call in draw_rect.call_args_list))
+                            column_rect = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
+                                                      desktop.screen.get_height() - 90)
+                            self.assertTrue(any(call.args[1] == COLORS["parchment"] and call.args[2] == column_rect
+                                                for call in draw_rect.call_args_list))
                         if index % 2:
                             desktop._handle_event(pygame.event.Event(
                                 pygame.MOUSEBUTTONDOWN, button=1, pos=(50, 50),
@@ -777,11 +777,16 @@ class DesktopGameTests(unittest.TestCase):
                     wait_for_prompt("Choose your apprentice")
                     self.assertEqual(desktop.scene_name, "fitting_room")
                     with patch.object(desktop, "_draw_bar") as draw_bar, \
-                         patch.object(desktop, "_draw_text", wraps=desktop._draw_text) as draw_text:
+                         patch.object(desktop, "_draw_text", wraps=desktop._draw_text) as draw_text, \
+                         patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as draw_rect:
                         desktop._draw()
                         draw_bar.assert_not_called()
                         self.assertNotIn("Tome of Knowledge", [call.args[0] for call in draw_text.call_args_list])
                         self.assertIn("1. Boy", [call.args[0] for call in draw_text.call_args_list])
+                        column_rect = pygame.Rect(desktop.screen.get_width() - 480, 70, 460,
+                                                  desktop.screen.get_height() - 90)
+                        self.assertTrue(any(call.args[1] == COLORS["parchment"] and call.args[2] == column_rect
+                                            for call in draw_rect.call_args_list))
                     self.assertEqual(desktop.options, [("1", "Boy"), ("2", "Girl")])
                     self.assertEqual(desktop._option_label(desktop.options[0]), "1. Boy")
                     desktop._submit("invalid")
