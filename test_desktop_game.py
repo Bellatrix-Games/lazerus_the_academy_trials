@@ -21,6 +21,7 @@ if HAS_PYGAME:
         CREDITS_CARD_DURATION,
         CREDITS_FADE_DURATION,
         CREDITS_GOODBYE,
+        COLORS,
         ENEMY_LORE,
         GameBridge,
         GameWindowClosed,
@@ -39,6 +40,34 @@ if HAS_PYGAME:
 
 @unittest.skipUnless(HAS_PYGAME, "desktop tests require Pygame")
 class DesktopGameTests(unittest.TestCase):
+    def test_status_labels_have_contrast_without_obscuring_bar_fill(self):
+        pygame.font.init()
+        desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
+        desktop.screen = pygame.Surface((400, 40))
+        desktop.small_font = pygame.font.Font(None, 18)
+        rect = pygame.Rect(10, 8, 360, 24)
+
+        def luminance(rgb):
+            channels = [v / 255 for v in rgb]
+            linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+            return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        for label, color in (("HP", COLORS["hp"]), ("Mana", COLORS["mana"]), ("Enemy", COLORS["violet"])):
+            for value, maximum in ((0, 100), (50, 100), (100, 100), (150, 100), (-10, 100), (0, 0)):
+                with self.subTest(label=label, value=value, maximum=maximum):
+                    desktop.screen.fill((0, 0, 0))
+                    desktop._draw_bar(label, value, maximum, rect, color)
+                    background = desktop.screen.get_at((rect.x + 5, rect.centery))[:3]
+                    contrast = (luminance(COLORS["white"]) + 0.05) / (luminance(background) + 0.05)
+                    self.assertGreaterEqual(contrast, 4.5)
+                    label_width = max(140, desktop.small_font.size(f"{label}  {value}/{maximum}")[0] + 16)
+                    start = rect.x + label_width + 8
+                    width = rect.right - start
+                    fill = max(0, min(1, value / maximum)) if maximum else 0
+                    for fraction in (0.25, 0.75):
+                        pixel = desktop.screen.get_at((round(start + width * fraction), rect.centery))[:3]
+                        self.assertEqual(pixel == color, fraction < fill)
+
     def test_magic_glow_blends_without_darkening_the_scene(self):
         desktop = AnimatedDesktopGame.__new__(AnimatedDesktopGame)
         desktop.screen = pygame.Surface((30, 30))
