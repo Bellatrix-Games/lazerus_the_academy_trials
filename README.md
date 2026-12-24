@@ -158,18 +158,18 @@ Up/Down keys when updates extend beyond the panel.
 During encounters, a bestiary card in the side panel identifies the opponent
 and shares a brief description, leaving the battlefield free of name labels.
 Spell and scroll effects play over the current scene and characters without
-changing the camera. Each elemental scroll appears as a smiling character
-before opening and releasing its spell. Space skips the effect and reduced
-motion disables it.
+changing the camera. Each elemental scroll appears beside the apprentice's
+casting hand, opens, and transforms into its elemental spell. Space skips the
+effect and reduced motion disables it.
 Full-window ending credits show Lazerus waving, then giving a peace sign;
 the cards advance automatically with fades, and the final goodbye waits for a
 click or Enter. Click or press Enter to skip earlier cards. Reduced motion keeps
 him still and removes fades.
 
 The apprentice and Grimoire Gremlin use animation frames. The other seven
-roaming monsters and 15 bosses use portraits with simple motion, not full
-frame-by-frame animations. The desktop version is a playtest and still needs
-visual review and playtesting.
+roaming monsters and 15 bosses use portraits with subtle breathing and
+attack/hit motion, not full frame-by-frame animations. The desktop version
+is a playtest and still needs visual review and playtesting.
 When the apprentice falls in combat, their defeat pose remains visible until
 the game restarts. Reduced motion shows the final pose without animating it.
 
