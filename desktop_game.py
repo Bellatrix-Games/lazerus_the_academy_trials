@@ -1229,13 +1229,22 @@ class AnimatedDesktopGame:
         return caster, hand, target, contact
 
     def _draw_bar(self, label, value, maximum, rect, color):
-        pygame.draw.rect(self.screen, (63, 45, 70), rect, border_radius=8)
+        text = self.small_font.render(f"{label}  {value}/{maximum}", True, COLORS["white"])
+        max_text_width = max(1, rect.width - 64)
+        if text.get_width() > max_text_width:
+            height = max(1, round(text.get_height() * max_text_width / text.get_width()))
+            text = pygame.transform.smoothscale(text, (max_text_width, height))
+        label_width = min(rect.width - 48, max(140, text.get_width() + 16))
+        label_rect = pygame.Rect(rect.x, rect.y, label_width, rect.height)
+        bar_rect = pygame.Rect(label_rect.right + 8, rect.y, rect.width - label_width - 8, rect.height)
+        pygame.draw.rect(self.screen, (63, 45, 70), label_rect, border_radius=8)
+        self.screen.blit(text, text.get_rect(midleft=(label_rect.x + 8, label_rect.centery)))
+        pygame.draw.rect(self.screen, (63, 45, 70), bar_rect, border_radius=8)
         if maximum > 0:
-            fill = max(0, min(rect.width, round(rect.width * value / maximum)))
+            fill = max(0, min(bar_rect.width, round(bar_rect.width * value / maximum)))
             if fill:
-                pygame.draw.rect(self.screen, color, (rect.x, rect.y, fill, rect.height), border_radius=8)
-        pygame.draw.rect(self.screen, COLORS["parchment"], rect, 2, border_radius=8)
-        self._draw_text(f"{label}  {value}/{maximum}", (rect.x + 8, rect.y + 3), self.small_font, COLORS["white"])
+                pygame.draw.rect(self.screen, color, (bar_rect.x, bar_rect.y, fill, bar_rect.height), border_radius=8)
+        pygame.draw.rect(self.screen, COLORS["parchment"], bar_rect, 2, border_radius=8)
 
     def _draw_enemy_card(self):
         card = self._enemy_card_rect()
