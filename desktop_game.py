@@ -1566,7 +1566,7 @@ class AnimatedDesktopGame:
             COLORS["parchment"],
         )
 
-        self._draw_text("Academy Panel", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
+        self._draw_text("Tome of Knowledge", (right.x + 18, right.y + 14), self.title_font, COLORS["ink"])
         if self.prompt and not self.reduced_motion:
             progress = min(1.0, (now - self.prompt_animation_started) / 0.35)
             glow = int(120 + 100 * (1 - progress))
