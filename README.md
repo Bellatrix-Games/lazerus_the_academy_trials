@@ -152,6 +152,8 @@ Lazerus greets the apprentice with a speech bubble; later dialogue uses banners.
 His dialogue uses a decorative serif font, with system font fallbacks.
 His intro animation is deliberately slow; F2 keeps it still.
 The apprentice initially uses the boy design until you choose a design.
+The health and mana bars appear when you first reach the main hall and remain
+visible during play.
 The side panel shows updates for the
 current choice rather than a running journal; scroll with the mouse wheel or
 Up/Down keys when updates extend beyond the panel.

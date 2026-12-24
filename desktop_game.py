@@ -416,6 +416,7 @@ class AnimatedDesktopGame:
         self.enemy_clear_at = 0.0
         self.animation_note = ""
         self.scene_name = "exterior"
+        self.status_bars_visible = False
         self.is_boss_encounter = False
         self.reduced_motion = False
         self.error = None
@@ -733,6 +734,8 @@ class AnimatedDesktopGame:
             self._change_scene("hall", animate_player=False)
 
     def _change_scene(self, scene_name, animate_player=True):
+        if scene_name == "hall":
+            self.status_bars_visible = True
         if scene_name == self.scene_name:
             return
         self.scene_name = scene_name
@@ -994,7 +997,8 @@ class AnimatedDesktopGame:
 
     def _scene_rect(self):
         width, height = self.screen.get_size()
-        return pygame.Rect(38, 88, width - 556, int((height - 90) * 0.68))
+        scene_height = int((height - 90) * 0.68) if self.status_bars_visible else height - 144
+        return pygame.Rect(38, 88, width - 556, scene_height)
 
     def _dialogue_rect(self):
         scene = self._scene_rect()
@@ -1535,17 +1539,21 @@ class AnimatedDesktopGame:
         if self.dialogue is not None:
             self._draw_dialogue(now)
 
-        hud = pygame.Rect(left.x + 18, scene.bottom + 12, left.width - 36, left.bottom - scene.bottom - 30)
-        pygame.draw.rect(self.screen, COLORS["panel"], hud, border_radius=12)
-        pygame.draw.rect(self.screen, COLORS["panel_edge"], hud, 2, border_radius=12)
-        self._draw_text(game.player.get("name") or "Apprentice", (hud.x + 18, hud.y + 12), self.font, COLORS["parchment"])
-        self._draw_bar("HP", game.mage.hp, game.mage.max_hp, pygame.Rect(hud.x + 18, hud.y + 44, hud.width - 36, 24), COLORS["hp"])
-        self._draw_bar("Mana", game.mage.mana, game.mage.max_mana, pygame.Rect(hud.x + 18, hud.y + 76, hud.width - 36, 24), COLORS["mana"])
-        if self.enemy_name:
-            self._draw_bar("Enemy", self.enemy_hp, self.enemy_max_hp, pygame.Rect(hud.x + 18, hud.y + 108, hud.width - 36, 24), COLORS["violet"])
+        if self.status_bars_visible:
+            hud = pygame.Rect(left.x + 18, scene.bottom + 12, left.width - 36, left.bottom - scene.bottom - 30)
+            pygame.draw.rect(self.screen, COLORS["panel"], hud, border_radius=12)
+            pygame.draw.rect(self.screen, COLORS["panel_edge"], hud, 2, border_radius=12)
+            self._draw_text(game.player.get("name") or "Apprentice", (hud.x + 18, hud.y + 12), self.font, COLORS["parchment"])
+            self._draw_bar("HP", game.mage.hp, game.mage.max_hp, pygame.Rect(hud.x + 18, hud.y + 44, hud.width - 36, 24), COLORS["hp"])
+            self._draw_bar("Mana", game.mage.mana, game.mage.max_mana, pygame.Rect(hud.x + 18, hud.y + 76, hud.width - 36, 24), COLORS["mana"])
+            if self.enemy_name:
+                self._draw_bar("Enemy", self.enemy_hp, self.enemy_max_hp, pygame.Rect(hud.x + 18, hud.y + 108, hud.width - 36, 24), COLORS["violet"])
+            hint_position = (hud.x + 18, hud.bottom - 22)
+        else:
+            hint_position = (left.x + 18, left.bottom - 22)
         self._draw_text(
             f"Space: skip   F2: reduced motion {'on' if self.reduced_motion else 'off'}",
-            (hud.x + 18, hud.bottom - 22),
+            hint_position,
             self.small_font,
             COLORS["parchment"],
         )
