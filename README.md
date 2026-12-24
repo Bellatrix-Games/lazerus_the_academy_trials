@@ -38,7 +38,8 @@ Python packages are required.
 The Academy's roaming monsters include weaker Animated Quills, Dust Sprites, and Runaway Homunculi alongside Grimoire Gremlins, Soul-Vat Skeletons, Hexfang Wolves, Cinderhide Orcs, and Rogue Arcanists.
 Each hallway exploration has a 65% chance of an encounter. Hallway monsters
 match the apprentice's level, with HP, attack, and rewards increasing as the
-apprentice levels. Starting at level 5, each monster encounter
+apprentice levels. Roamers gain a small additional HP bonus at levels 5 and 9.
+Starting at level 5, each monster encounter
 has a 25% chance to be a stronger ranked variant with extra rewards: Veteran at
 level 5, Elite at level 10, and Champion at level 20. Ranked Rogue Arcanists can
 still drop Minor Mana Potions. Campaign and Endless bosses have their own

@@ -902,6 +902,15 @@ class ManaPotionTests(BaseGameTest):
 
 
 class HallwayScalingTests(BaseGameTest):
+    def test_hallway_monsters_gain_modest_extra_health_as_player_levels(self):
+        template = game.MONSTERS[0]
+        for level, bonus in ((1, 0), (4, 0), (5, 1), (8, 1), (9, 2), (50, 2)):
+            with self.subTest(level=level):
+                monster = game.scale_hallway_monster(template, level)
+                self.assertEqual(monster["hp"], template["hp"] + min(16, (level - 1) // 2) + bonus)
+                self.assertEqual(monster["atk"], template["atk"] + (level - 1) // 6)
+                self.assertEqual(monster["reward"], template["reward"] + level - 1)
+
     def test_hallway_encounter_chance_is_65_percent(self):
         game.mage.level = 1
         template = game.MONSTERS[0]

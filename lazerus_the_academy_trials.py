@@ -431,7 +431,7 @@ def scale_hallway_monster(monster, level, ranked=False):
     scaled = {
         **monster,
         "level": level,
-        "hp": monster["hp"] + min(16, (level - 1) // 2),
+        "hp": monster["hp"] + min(16, (level - 1) // 2) + min(2, (level - 1) // 4),
         "atk": monster["atk"] + (level - 1) // 6,
         "reward": monster["reward"] + level - 1,
     }
